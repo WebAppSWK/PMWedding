@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sirinya & Piyanat Wedding - V1.6</title>
+  <title>Sirinya & Piyanat Wedding Online Card</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -192,12 +192,12 @@
         }
       }, [trackIndex, hasOpened]);
 
-      // ระบบเลื่อนสไลด์อัตโนมัติทุก 4 วินาที
+      // ระบบเลื่อนสไลด์อัตโนมัติทุก 3 วินาที
       useEffect(() => {
         if (isPausedSlide) return;
         const slideTimer = setInterval(() => {
           setCurrentSlide((prev) => (prev + 1) % slides.length);
-        }, 4000);
+        }, 3000);
         return () => clearInterval(slideTimer);
       }, [isPausedSlide, slides.length]);
 
