@@ -154,12 +154,12 @@
       const [qrError, setQrError] = useState(false);
       const [toastMsg, setToastMsg] = useState('');
 
-      // ระบบเลื่อนสไลด์อัตโนมัติทุก 4 วินาที
+      // ระบบเลื่อนสไลด์อัตโนมัติทุก 3 วินาที
       useEffect(() => {
         if (isPausedSlide) return;
         const slideTimer = setInterval(() => {
           setCurrentSlide((prev) => (prev + 1) % slides.length);
-        }, 4000);
+        }, 3000);
         return () => clearInterval(slideTimer);
       }, [isPausedSlide, slides.length]);
 
@@ -387,9 +387,9 @@
                 <p className="text-xs text-gray-500 mb-4">ระหว่าง</p>
 
                 <div className="flex items-center justify-center gap-3 mb-4">
-                  <span className="text-xl font-medium text-olive-gold">สิริญญา</span>
+                  <span className="text-xl font-medium text-olive-gold">   สิริญญา</span>
                   <IconRings />
-                  <span className="text-xl font-medium text-olive-gold">ปิยะณัฐ</span>
+                  <span className="text-xl font-medium text-olive-gold">ปิยะณัฐ   </span>
                 </div>
 
                 <p className="text-sm text-charcoal-ink font-medium leading-relaxed mb-5">
