@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sirinya & Piyanat Wedding</title>
+  <title>Sirinya & Piyanat Wedding - V1.6</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,7 +18,7 @@
       theme: {
         extend: {
           colors: {
-            // โทนสีตามการ์ดจริง
+            // โทนสีตามการ์ดจริงและพาเลตต์งานแต่ง
             'olive-gold': '#8A854D',      // สีทองมะกอก (เส้นซุ้ม, โลโก้ S&P, ตัวอักษรหลัก)
             'olive-dark': '#5D5A34',      // สีทองมะกอกเข้มสำหรับ Hover
             'hydrangea-blue': '#A3BACE',  // สีฟ้าดอกไฮเดรนเยีย
@@ -78,6 +78,26 @@
   <script type="text/babel">
     const { useState, useEffect, useRef } = React;
 
+    // รายการเพลงบรรเลง 4 เพลง สำหรับสุ่มทุกครั้งที่เปิดการ์ดใหม่
+    const WEDDING_PLAYLIST = [
+      {
+        title: "Pachelbel - Canon in D (Piano)",
+        url: "https://upload.wikimedia.org/wikipedia/commons/6/6b/Pachelbel_-_Canon_in_D_-_Piano.ogg"
+      },
+      {
+        title: "Debussy - Clair de Lune",
+        url: "https://upload.wikimedia.org/wikipedia/commons/b/be/Clair_de_lune_%28Claude_Debussy%29_Suite_bergamasque.ogg"
+      },
+      {
+        title: "Erik Satie - Gymnopédie No. 1",
+        url: "https://upload.wikimedia.org/wikipedia/commons/3/35/Erik_Satie_-_Gymnop%C3%A9die_No._1.ogg"
+      },
+      {
+        title: "J.S. Bach - Jesu, Joy of Man's Desiring",
+        url: "https://upload.wikimedia.org/wikipedia/commons/b/b7/Johann_Sebastian_Bach_-_Jesu%2C_Joy_of_Man%27s_Desiring.ogg"
+      }
+    ];
+
     // โลโก้ตัวอักษรย่อ S & P สไตล์การ์ดจริง
     const MonogramSP = ({ className = "w-14 h-16" }) => (
       <svg viewBox="0 0 100 120" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -108,7 +128,7 @@
     );
 
     const IconRings = () => (
-      <svg viewBox="0 0 48 48" className="w-10 h-10 mx-auto text-olive-gold" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <svg viewBox="0 0 48 48" className="w-9 h-9 mx-auto text-olive-gold shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5">
         <circle cx="19" cy="27" r="9" />
         <circle cx="29" cy="27" r="9" />
         <path d="M26 15L29 11L32 15L29 18L26 15Z" fill="#A3BACE" fillOpacity="0.5" />
@@ -125,6 +145,11 @@
     );
 
     function App() {
+      // สุ่มเพลงเริ่มต้น 1 เพลงจากทั้ง 4 เพลงทุกครั้งที่เปิดหรือรีเฟรชหน้าเว็บ
+      const [trackIndex, setTrackIndex] = useState(() =>
+        Math.floor(Math.random() * WEDDING_PLAYLIST.length)
+      );
+
       // สถานะหน้าจอ Welcome & เสียงเพลง
       const [hasOpened, setHasOpened] = useState(false);
       const [isPlaying, setIsPlaying] = useState(false);
@@ -138,6 +163,7 @@
       const [guestCount, setGuestCount] = useState(1);
       const [wishText, setWishText] = useState('');
       const [isSubmitted, setIsSubmitted] = useState(false);
+      const [isSubmitting, setIsSubmitting] = useState(false);
 
       // สถานะนาฬิกานับถอยหลัง
       const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
@@ -154,12 +180,24 @@
       const [qrError, setQrError] = useState(false);
       const [toastMsg, setToastMsg] = useState('');
 
-      // ระบบเลื่อนสไลด์อัตโนมัติทุก 3 วินาที
+      const currentTrack = WEDDING_PLAYLIST[trackIndex];
+
+      // โหลดเพลงใหม่เมื่อ trackIndex เปลี่ยน และเล่นต่อหากกำลังเปิดเสียงอยู่
+      useEffect(() => {
+        if (!audioRef.current) return;
+        audioRef.current.volume = 0.22;
+        audioRef.current.load();
+        if (hasOpened && isPlaying) {
+          audioRef.current.play().catch(err => console.log("Audio play error:", err));
+        }
+      }, [trackIndex, hasOpened]);
+
+      // ระบบเลื่อนสไลด์อัตโนมัติทุก 4 วินาที
       useEffect(() => {
         if (isPausedSlide) return;
         const slideTimer = setInterval(() => {
           setCurrentSlide((prev) => (prev + 1) % slides.length);
-        }, 3000);
+        }, 4000);
         return () => clearInterval(slideTimer);
       }, [isPausedSlide, slides.length]);
 
@@ -231,13 +269,17 @@
         return () => clearInterval(timer);
       }, []);
 
-      // เปิดการ์ดพร้อมเล่นเพลงคลอเบาๆ
+      // เปิดการ์ดพร้อมเล่นเพลงที่สุ่มได้คลอเบาๆ
       const handleOpenCard = () => {
         setHasOpened(true);
         if (audioRef.current) {
           audioRef.current.volume = 0.22;
-          audioRef.current.play().catch(err => console.log("Audio autoplay prevented:", err));
-          setIsPlaying(true);
+          audioRef.current.play()
+            .then(() => setIsPlaying(true))
+            .catch(err => {
+              console.log("Audio autoplay prevented:", err);
+              setIsPlaying(false);
+            });
         }
       };
 
@@ -245,24 +287,57 @@
         if (!audioRef.current) return;
         if (isPlaying) {
           audioRef.current.pause();
+          setIsPlaying(false);
         } else {
-          audioRef.current.play();
+          audioRef.current.play()
+            .then(() => setIsPlaying(true))
+            .catch(err => console.log("Audio play error:", err));
         }
-        setIsPlaying(!isPlaying);
       };
 
-      const handleSubmit = (e) => {
+      // สุ่มเปลี่ยนเพลงถัดไปในเพลย์ลิสต์ 4 เพลง
+      const handleShuffleTrack = () => {
+        const nextIdx = (trackIndex + 1 + Math.floor(Math.random() * (WEDDING_PLAYLIST.length - 1))) % WEDDING_PLAYLIST.length;
+        setTrackIndex(nextIdx);
+        setIsPlaying(true);
+        showNotification(`เปลี่ยนเพลง: ${WEDDING_PLAYLIST[nextIdx].title}`);
+      };
+
+      const handleSubmit = async (e) => {
         e.preventDefault();
-        console.log("RSVP Data V1.5.2:", {
-          name: guestName,
+        setIsSubmitting(true);
+
+        const payload = {
+          timestamp: new Date().toISOString(),
+          name: guestName.trim(),
           side: guestSide,
           relationship: relationship,
           status: rsvpStatus,
-          guests: rsvpStatus === 'attending' ? guestCount : 0,
-          wishes: wishText
-        });
-        setIsSubmitted(true);
-        showNotification('ส่งคำตอบรับและคำอวยพรเรียบร้อยแล้ว');
+          guests: rsvpStatus === 'attending' ? Number(guestCount) : 0,
+          wishes: wishText.trim()
+        };
+
+        // ใส่ URL ของ Google Apps Script Web App เมื่อพร้อมเชื่อมต่อฐานข้อมูลจริง
+        const GAS_WEB_APP_URL = "";
+
+        try {
+          if (GAS_WEB_APP_URL) {
+            await fetch(GAS_WEB_APP_URL, {
+              method: "POST",
+              mode: "no-cors",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+          }
+          console.log("RSVP Data V1.6:", payload);
+          setIsSubmitted(true);
+          showNotification('ส่งคำตอบรับและคำอวยพรเรียบร้อยแล้ว');
+        } catch (error) {
+          console.error("RSVP Submit Error:", error);
+          showNotification('เกิดข้อผิดพลาดในการส่งข้อมูล กรุณาลองใหม่อีกครั้ง');
+        } finally {
+          setIsSubmitting(false);
+        }
       };
 
       return (
@@ -287,44 +362,62 @@
                 <h1 className="font-script text-5xl text-charcoal-ink leading-none">Sirinya</h1>
                 <span className="font-script text-2xl text-olive-gold my-1">and</span>
                 <h1 className="font-script text-5xl text-charcoal-ink leading-none mb-5">Piyanat</h1>
-                <p className="font-serif text-xs tracking-[0.2em] text-gray-600 mb-8">16 JANUARY 2027</p>
+                <p className="font-serif text-xs tracking-[0.22em] text-gray-600 mb-6">16 JANUARY 2027</p>
 
                 <button 
+                  type="button"
                   onClick={handleOpenCard}
                   className="pulse-ring px-8 py-3 bg-olive-gold text-white rounded-full text-sm font-medium tracking-wider hover:bg-olive-dark transition-all cursor-pointer"
                 >
                   เปิดการ์ดเชิญ
                 </button>
-                <p className="text-[11px] text-gray-400 mt-4">แตะเพื่อเปิดการ์ดพร้อมเสียงเพลงบรรเลง</p>
+                <p className="text-[11px] text-gray-400 mt-4">แตะเพื่อเปิดการ์ดพร้อมสุ่มเพลงบรรเลง</p>
               </div>
             </div>
           )}
 
-          {/* เพลงบรรเลงคริสเตียนคลาสสิก (Canon in D Major) */}
-          <audio ref={audioRef} loop preload="auto">
-            <source src="https://upload.wikimedia.org/wikipedia/commons/4/4b/Canon_in_D_Major_-_Kevin_MacLeod.ogg" type="audio/ogg" />
-            <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg" />
-          </audio>
+          {/* เพลงบรรเลง 4 เพลงแบบสุ่มทุกครั้งที่เปิดการ์ด */}
+          <audio
+            ref={audioRef}
+            src={currentTrack.url}
+            onEnded={handleShuffleTrack}
+            preload="auto"
+          />
 
           {/* ตัวการ์ดหลักขนาดพอดีจอมือถือ */}
           <div className={`w-full max-w-md watercolor-paper shadow-2xl relative min-h-screen overflow-hidden ${hasOpened ? 'block' : 'hidden'}`}>
             
-            {/* ปุ่มควบคุมเสียงเพลงมุมขวาบน */}
-            <button 
-              onClick={toggleAudio}
-              aria-label="Toggle Background Music"
-              className="fixed md:absolute top-4 right-4 z-40 w-10 h-10 bg-white/85 backdrop-blur-md rounded-full flex items-center justify-center shadow-md text-olive-gold hover:bg-white transition-all border border-olive-gold/30"
-            >
-              {isPlaying ? (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 animate-pulse" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z" clipRule="evenodd" />
+            {/* ปุ่มควบคุมเสียงเพลงและสุ่มเพลงมุมขวาบน */}
+            <div className="fixed md:absolute top-4 right-4 z-40 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleShuffleTrack}
+                title={`สลับเพลง (${currentTrack.title})`}
+                aria-label="Shuffle Music Track"
+                className="w-9 h-9 bg-white/85 backdrop-blur-md rounded-full flex items-center justify-center shadow-md text-olive-gold hover:bg-white transition-all border border-olive-gold/30 cursor-pointer"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
-              ) : (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 opacity-45" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.293 7.293a1 1 0 011.414 0L15 8.586l1.293-1.293a1 1 0 111.414 1.414L16.414 10l1.293 1.293a1 1 0 01-1.414 1.414L15 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L13.586 10l-1.293-1.293a1 1 0 010-1.414z" clipRule="evenodd" />
-                </svg>
-              )}
-            </button>
+              </button>
+
+              <button 
+                type="button"
+                onClick={toggleAudio}
+                aria-label="Toggle Background Music"
+                className="w-10 h-10 bg-white/85 backdrop-blur-md rounded-full flex items-center justify-center shadow-md text-olive-gold hover:bg-white transition-all border border-olive-gold/30 cursor-pointer"
+              >
+                {isPlaying ? (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 animate-pulse" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z" clipRule="evenodd" />
+                  </svg>
+                ) : (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 opacity-45" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.293 7.293a1 1 0 011.414 0L15 8.586l1.293-1.293a1 1 0 111.414 1.414L16.414 10l1.293 1.293a1 1 0 01-1.414 1.414L15 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L13.586 10l-1.293-1.293a1 1 0 010-1.414z" clipRule="evenodd" />
+                  </svg>
+                )}
+              </button>
+            </div>
 
             {/* ลวดลายสีน้ำไฮเดรนเยียและใบไม้ประดับขอบบน */}
             <HydrangeaCorner className="absolute top-0 left-0 w-48 h-48 pointer-events-none" />
@@ -386,10 +479,11 @@
                 </p>
                 <p className="text-xs text-gray-500 mb-4">ระหว่าง</p>
 
-                <div className="flex items-center justify-center gap-3 mb-4">
-                  <span className="text-xl font-medium text-olive-gold">   สิริญญา</span>
+                {/* ขยับชื่อเจ้าสาวและเจ้าบ่าวเข้าใกล้ตรงกลางและใกล้ไอคอนแหวนมากขึ้น */}
+                <div className="inline-flex items-center justify-center gap-2 mx-auto mb-4">
+                  <span className="text-xl font-medium text-olive-gold">สิริญญา</span>
                   <IconRings />
-                  <span className="text-xl font-medium text-olive-gold">ปิยะณัฐ   </span>
+                  <span className="text-xl font-medium text-olive-gold">ปิยะณัฐ</span>
                 </div>
 
                 <p className="text-sm text-charcoal-ink font-medium leading-relaxed mb-5">
@@ -535,7 +629,7 @@
                     type="button"
                     onClick={(e) => { e.stopPropagation(); prevSlide(); }}
                     aria-label="Previous slide"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 backdrop-blur-sm text-olive-gold text-lg flex items-center justify-center shadow-md hover:bg-white transition-all border border-olive-gold/20"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 backdrop-blur-sm text-olive-gold text-lg flex items-center justify-center shadow-md hover:bg-white transition-all border border-olive-gold/20 cursor-pointer"
                   >
                     ‹
                   </button>
@@ -543,7 +637,7 @@
                     type="button"
                     onClick={(e) => { e.stopPropagation(); nextSlide(); }}
                     aria-label="Next slide"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 backdrop-blur-sm text-olive-gold text-lg flex items-center justify-center shadow-md hover:bg-white transition-all border border-olive-gold/20"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 backdrop-blur-sm text-olive-gold text-lg flex items-center justify-center shadow-md hover:bg-white transition-all border border-olive-gold/20 cursor-pointer"
                   >
                     ›
                   </button>
@@ -559,7 +653,7 @@
                         type="button"
                         onClick={() => setCurrentSlide(idx)}
                         aria-label={`Slide ${idx + 1}`}
-                        className={`h-1.5 rounded-full transition-all ${currentSlide === idx ? 'w-3.5 bg-olive-gold' : 'w-1.5 bg-olive-gold/30 hover:bg-olive-gold/60'}`}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${currentSlide === idx ? 'w-3.5 bg-olive-gold' : 'w-1.5 bg-olive-gold/30 hover:bg-olive-gold/60'}`}
                       />
                     ))}
                   </div>
@@ -690,9 +784,10 @@
 
                     <button 
                       type="submit" 
-                      className="w-full py-3.5 mt-2 bg-olive-gold text-white text-sm font-medium tracking-wider rounded-xl shadow-md hover:bg-olive-dark transition-all cursor-pointer"
+                      disabled={isSubmitting}
+                      className="w-full py-3.5 mt-2 bg-olive-gold text-white text-sm font-medium tracking-wider rounded-xl shadow-md hover:bg-olive-dark disabled:opacity-60 transition-all cursor-pointer"
                     >
-                      ส่งคำตอบรับและคำอวยพร
+                      {isSubmitting ? 'กำลังบันทึกข้อมูล...' : 'ส่งคำตอบรับและคำอวยพร'}
                     </button>
                   </form>
                 ) : (
@@ -702,8 +797,9 @@
                     <p className="text-sm text-charcoal-ink font-medium">บันทึกการตอบรับเรียบร้อยแล้ว</p>
                     <p className="text-xs text-gray-500 mt-1">ขอพระเจ้าอวยพร และขอบพระคุณสำหรับคำอวยพรครับ/ค่ะ</p>
                     <button 
+                      type="button"
                       onClick={() => setIsSubmitted(false)} 
-                      className="mt-5 text-xs text-olive-gold underline hover:text-olive-dark"
+                      className="mt-5 text-xs text-olive-gold underline hover:text-olive-dark cursor-pointer"
                     >
                       แก้ไขข้อมูลหรือส่งคำอวยพรเพิ่มเติม
                     </button>
@@ -780,9 +876,8 @@
                 </div>
               </section>
 
-              {/* FOOTER */}
+              {/* FOOTER: ตัดโลโก้ SP ท้ายการ์ดออกตามที่ต้องการ */}
               <footer className="mt-4 text-center w-full">
-                <MonogramSP className="w-8 h-10 mx-auto mb-1 opacity-75" />
                 <p className="font-script text-2xl text-olive-gold">Sirinya &amp; Piyanat</p>
               </footer>
 
