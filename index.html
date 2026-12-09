@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sirinya & Piyanat Wedding Online Card</title>
+  <!-- Version V1.7 -->
+  <title>Sirinya &amp; Piyanat Wedding Online Card</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -78,23 +79,15 @@
   <script type="text/babel">
     const { useState, useEffect, useRef } = React;
 
-    // รายการเพลงบรรเลง 4 เพลง สำหรับสุ่มทุกครั้งที่เปิดการ์ดใหม่
+    // รายการไฟล์เพลงบรรเลงจากโฟลเดอร์ audio/ (สุ่มเล่นและสลับเพลงเมื่อเล่นจบ)
     const WEDDING_PLAYLIST = [
       {
-        title: "Pachelbel - Canon in D (Piano)",
-        url: "https://upload.wikimedia.org/wikipedia/commons/6/6b/Pachelbel_-_Canon_in_D_-_Piano.ogg"
+        title: "Wedding BGM 1",
+        url: "audio/bgm1.mp3"
       },
       {
-        title: "Debussy - Clair de Lune",
-        url: "https://upload.wikimedia.org/wikipedia/commons/b/be/Clair_de_lune_%28Claude_Debussy%29_Suite_bergamasque.ogg"
-      },
-      {
-        title: "Erik Satie - Gymnopédie No. 1",
-        url: "https://upload.wikimedia.org/wikipedia/commons/3/35/Erik_Satie_-_Gymnop%C3%A9die_No._1.ogg"
-      },
-      {
-        title: "J.S. Bach - Jesu, Joy of Man's Desiring",
-        url: "https://upload.wikimedia.org/wikipedia/commons/b/b7/Johann_Sebastian_Bach_-_Jesu%2C_Joy_of_Man%27s_Desiring.ogg"
+        title: "Wedding BGM 2",
+        url: "audio/bgm2.mp3"
       }
     ];
 
@@ -185,7 +178,7 @@
       // โหลดเพลงใหม่เมื่อ trackIndex เปลี่ยน และเล่นต่อหากกำลังเปิดเสียงอยู่
       useEffect(() => {
         if (!audioRef.current) return;
-        audioRef.current.volume = 0.22;
+        audioRef.current.volume = 0.25;
         audioRef.current.load();
         if (hasOpened && isPlaying) {
           audioRef.current.play().catch(err => console.log("Audio play error:", err));
@@ -273,7 +266,7 @@
       const handleOpenCard = () => {
         setHasOpened(true);
         if (audioRef.current) {
-          audioRef.current.volume = 0.22;
+          audioRef.current.volume = 0.25;
           audioRef.current.play()
             .then(() => setIsPlaying(true))
             .catch(err => {
@@ -295,12 +288,14 @@
         }
       };
 
-      // สุ่มเปลี่ยนเพลงถัดไปในเพลย์ลิสต์ 4 เพลง
-      const handleShuffleTrack = () => {
-        const nextIdx = (trackIndex + 1 + Math.floor(Math.random() * (WEDDING_PLAYLIST.length - 1))) % WEDDING_PLAYLIST.length;
+      // สลับไปเล่นอีกเพลงหนึ่งระหว่าง bgm1.mp3 และ bgm2.mp3
+      const handleSwitchTrack = (autoNext = false) => {
+        const nextIdx = (trackIndex + 1) % WEDDING_PLAYLIST.length;
         setTrackIndex(nextIdx);
         setIsPlaying(true);
-        showNotification(`เปลี่ยนเพลง: ${WEDDING_PLAYLIST[nextIdx].title}`);
+        if (!autoNext) {
+          showNotification(`เปลี่ยนเพลง: ${WEDDING_PLAYLIST[nextIdx].title}`);
+        }
       };
 
       const handleSubmit = async (e) => {
@@ -329,7 +324,7 @@
               body: JSON.stringify(payload)
             });
           }
-          console.log("RSVP Data V1.6:", payload);
+          console.log("RSVP Data V1.7:", payload);
           setIsSubmitted(true);
           showNotification('ส่งคำตอบรับและคำอวยพรเรียบร้อยแล้ว');
         } catch (error) {
@@ -376,24 +371,24 @@
             </div>
           )}
 
-          {/* เพลงบรรเลง 4 เพลงแบบสุ่มทุกครั้งที่เปิดการ์ด */}
+          {/* เพลงบรรเลง bgm1.mp3 และ bgm2.mp3 สุ่มเริ่มต้นและสลับอัตโนมัติเมื่อจบเพลง */}
           <audio
             ref={audioRef}
             src={currentTrack.url}
-            onEnded={handleShuffleTrack}
+            onEnded={() => handleSwitchTrack(true)}
             preload="auto"
           />
 
           {/* ตัวการ์ดหลักขนาดพอดีจอมือถือ */}
           <div className={`w-full max-w-md watercolor-paper shadow-2xl relative min-h-screen overflow-hidden ${hasOpened ? 'block' : 'hidden'}`}>
             
-            {/* ปุ่มควบคุมเสียงเพลงและสุ่มเพลงมุมขวาบน */}
+            {/* ปุ่มควบคุมเสียงเพลงและสลับเพลงมุมขวาบน */}
             <div className="fixed md:absolute top-4 right-4 z-40 flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleShuffleTrack}
+                onClick={() => handleSwitchTrack(false)}
                 title={`สลับเพลง (${currentTrack.title})`}
-                aria-label="Shuffle Music Track"
+                aria-label="Switch Music Track"
                 className="w-9 h-9 bg-white/85 backdrop-blur-md rounded-full flex items-center justify-center shadow-md text-olive-gold hover:bg-white transition-all border border-olive-gold/30 cursor-pointer"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -722,6 +717,7 @@
                         <option value="ผู้ใหญ่">ผู้ใหญ่</option>
                         <option value="ลูกศิษย์">ลูกศิษย์</option>
                         <option value="พี่น้องในคริสตจักร">พี่น้องในคริสตจักร</option>
+                        <option value="ญาติ">ญาติ</option>
                       </select>
                     </div>
 
