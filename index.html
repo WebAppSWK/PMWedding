@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Version V1.8 -->
+  <!-- Version V1.9 -->
   <title>Sirinya &amp; Piyanat Wedding Online Card</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
@@ -368,19 +368,19 @@
           wishes: wishText.trim()
         };
 
-        // ใส่ URL ของ Google Apps Script Web App เมื่อพร้อมเชื่อมต่อฐานข้อมูลจริง
-        const GAS_WEB_APP_URL = "";
+        // เชื่อมต่อ Google Apps Script Web App สำหรับบันทึกข้อมูลลงชีต PM-DB
+        const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzQ9ECA4TX9SNZC0DRaoPzt3H-Bm-IGQOUeuZNFxJKReSAG3oG4S1ZDHLiToVkDPkz74g/exec";
 
         try {
           if (GAS_WEB_APP_URL) {
             await fetch(GAS_WEB_APP_URL, {
               method: "POST",
               mode: "no-cors",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
               body: JSON.stringify(payload)
             });
           }
-          console.log("RSVP Data V1.8:", payload);
+          console.log("RSVP Data V1.9:", payload);
           setIsSubmitted(true);
           showNotification('ส่งคำตอบรับและคำอวยพรเรียบร้อยแล้ว');
         } catch (error) {
