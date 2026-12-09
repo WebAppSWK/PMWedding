@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Version V1.7 -->
+  <!-- Version V1.8 -->
   <title>Sirinya &amp; Piyanat Wedding Online Card</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
@@ -79,15 +79,17 @@
   <script type="text/babel">
     const { useState, useEffect, useRef } = React;
 
-    // รายการไฟล์เพลงบรรเลงจากโฟลเดอร์ audio/ (สุ่มเล่นและสลับเพลงเมื่อเล่นจบ)
+    // รายการไฟล์เพลงบรรเลงจากโฟลเดอร์ audio/ (กำหนดวินาทีเริ่มต้นได้แต่ละเพลง)
     const WEDDING_PLAYLIST = [
       {
         title: "Wedding BGM 1",
-        url: "audio/bgm1.mp3"
+        url: "audio/bgm1.mp3",
+        startTime: 3 // เริ่มเล่นตั้งแต่วินาทีที่ 3
       },
       {
         title: "Wedding BGM 2",
-        url: "audio/bgm2.mp3"
+        url: "audio/bgm2.mp3",
+        startTime: 0
       }
     ];
 
@@ -175,15 +177,64 @@
 
       const currentTrack = WEDDING_PLAYLIST[trackIndex];
 
-      // โหลดเพลงใหม่เมื่อ trackIndex เปลี่ยน และเล่นต่อหากกำลังเปิดเสียงอยู่
+      // โหลดเพลงใหม่เมื่อ trackIndex เปลี่ยน พร้อมตั้งค่าวินาทีเริ่มต้นและเล่นต่อหากเปิดเสียงอยู่
       useEffect(() => {
-        if (!audioRef.current) return;
-        audioRef.current.volume = 0.25;
-        audioRef.current.load();
-        if (hasOpened && isPlaying) {
-          audioRef.current.play().catch(err => console.log("Audio play error:", err));
-        }
+        const audio = audioRef.current;
+        if (!audio) return;
+
+        audio.volume = 0.25;
+        const targetStart = currentTrack.startTime || 0;
+
+        const handleLoadedMetadata = () => {
+          if (targetStart > 0 && audio.duration > targetStart) {
+            audio.currentTime = targetStart;
+          }
+          if (hasOpened && isPlaying && !document.hidden) {
+            audio.play().catch(err => console.log("Audio play error:", err));
+          }
+        };
+
+        audio.addEventListener('loadedmetadata', handleLoadedMetadata);
+        audio.load();
+
+        return () => {
+          audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
+        };
       }, [trackIndex, hasOpened]);
+
+      // หยุดเพลงอัตโนมัติเมื่อปัดจอออกไปทำอย่างอื่น/สลับแท็บ และเล่นต่อเมื่อกลับมาที่หน้านี้
+      useEffect(() => {
+        const handleVisibilityChange = () => {
+          const audio = audioRef.current;
+          if (!audio || !hasOpened) return;
+
+          if (document.hidden) {
+            // เมื่อปัดหน้าจอออก / พับหน้าจอ / สลับแท็บ ให้หยุดเพลงชั่วคราว
+            if (!audio.paused) {
+              audio.pause();
+            }
+          } else {
+            // เมื่อกลับมาเปิดหน้าการ์ดอีกครั้ง หากสถานะเสียงเปิดอยู่ให้เล่นต่อทันที
+            if (isPlaying) {
+              audio.play().catch(err => console.log("Resume audio error:", err));
+            }
+          }
+        };
+
+        const handlePageHide = () => {
+          if (audioRef.current && !audioRef.current.paused) {
+            audioRef.current.pause();
+          }
+        };
+
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+        window.addEventListener("pagehide", handlePageHide);
+
+        return () => {
+          document.removeEventListener("visibilitychange", handleVisibilityChange);
+          window.removeEventListener("pagehide", handlePageHide);
+        };
+      }, [hasOpened, isPlaying]);
 
       // ระบบเลื่อนสไลด์อัตโนมัติทุก 3 วินาที
       useEffect(() => {
@@ -262,12 +313,17 @@
         return () => clearInterval(timer);
       }, []);
 
-      // เปิดการ์ดพร้อมเล่นเพลงที่สุ่มได้คลอเบาๆ
+      // เปิดการ์ดพร้อมเล่นเพลงที่สุ่มได้คลอเบาๆ (ข้ามไปวินาทีที่ 3 หากเป็น bgm1.mp3)
       const handleOpenCard = () => {
         setHasOpened(true);
-        if (audioRef.current) {
-          audioRef.current.volume = 0.25;
-          audioRef.current.play()
+        const audio = audioRef.current;
+        if (audio) {
+          audio.volume = 0.25;
+          const targetStart = currentTrack.startTime || 0;
+          if (targetStart > 0 && audio.readyState >= 1) {
+            audio.currentTime = targetStart;
+          }
+          audio.play()
             .then(() => setIsPlaying(true))
             .catch(err => {
               console.log("Audio autoplay prevented:", err);
@@ -324,7 +380,7 @@
               body: JSON.stringify(payload)
             });
           }
-          console.log("RSVP Data V1.7:", payload);
+          console.log("RSVP Data V1.8:", payload);
           setIsSubmitted(true);
           showNotification('ส่งคำตอบรับและคำอวยพรเรียบร้อยแล้ว');
         } catch (error) {
