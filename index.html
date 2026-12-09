@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Version V1.9 -->
+  <!-- Version V2.0 -->
   <title>Sirinya &amp; Piyanat Wedding Online Card</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
@@ -147,8 +147,20 @@
 
       // สถานะหน้าจอ Welcome & เสียงเพลง
       const [hasOpened, setHasOpened] = useState(false);
-      const [isPlaying, setIsPlaying] = useState(false);
+      // ตั้งค่าเริ่มต้นปุ่มเสียงเป็นเปิดเสียง (true) เพื่อให้เมื่อกดเปิดการ์ดเพลงเริ่มรันทันที
+      const [isPlaying, setIsPlaying] = useState(true);
       const audioRef = useRef(null);
+
+      // สถานะข้อมูลสรุปยอดผู้เข้าร่วม (จากชีต "สรุป") และคำอวยพรจากแขก (จากชีต "PM-DB")
+      const [summaryStats, setSummaryStats] = useState({
+        totalGuests: null,
+        brideSide: null,
+        groomSide: null,
+        loaded: false
+      });
+      const [guestWishes, setGuestWishes] = useState([]);
+      const [activeWishIdx, setActiveWishIdx] = useState(0);
+      const [isLoadingBoard, setIsLoadingBoard] = useState(false);
 
       // สถานะฟอร์ม RSVP ทั้ง 5 ส่วนหลัก
       const [guestName, setGuestName] = useState('');
@@ -176,6 +188,48 @@
       const [toastMsg, setToastMsg] = useState('');
 
       const currentTrack = WEDDING_PLAYLIST[trackIndex];
+      const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzQ9ECA4TX9SNZC0DRaoPzt3H-Bm-IGQOUeuZNFxJKReSAG3oG4S1ZDHLiToVkDPkz74g/exec";
+
+      // ฟังก์ชันดึงข้อมูลยอดผู้เข้าร่วม (จากชีต "สรุป" ช่อง C2, C3, C4) และคำอวยพรจากแขก (จากชีต "PM-DB")
+      const fetchLiveGuestBoard = async () => {
+        if (!GAS_WEB_APP_URL) return;
+        setIsLoadingBoard(true);
+        try {
+          const response = await fetch(`${GAS_WEB_APP_URL}?action=summary&t=${Date.now()}`);
+          if (!response.ok) throw new Error('Network response was not ok');
+          const data = await response.json();
+          if (data && data.summary) {
+            setSummaryStats({
+              totalGuests: Number(data.summary.totalGuests ?? 0),
+              brideSide: Number(data.summary.brideSide ?? 0),
+              groomSide: Number(data.summary.groomSide ?? 0),
+              loaded: true
+            });
+          }
+          if (Array.isArray(data.wishes)) {
+            setGuestWishes(data.wishes);
+            setActiveWishIdx(0);
+          }
+        } catch (err) {
+          console.log("Live board fetch fallback:", err);
+        } finally {
+          setIsLoadingBoard(false);
+        }
+      };
+
+      // โหลดยอดผู้เข้าร่วมและคำอวยพรเมื่อเปิดหน้าเว็บ และรีเฟรชหลังกดส่งฟอร์ม RSVP
+      useEffect(() => {
+        fetchLiveGuestBoard();
+      }, [isSubmitted]);
+
+      // สลับคำอวยพรของแขกอัตโนมัติทุก 5 วินาทีเมื่อมีรายการคำอวยพรมากกว่า 1 รายการ
+      useEffect(() => {
+        if (guestWishes.length <= 1) return;
+        const wishTimer = setInterval(() => {
+          setActiveWishIdx((prev) => (prev + 1) % guestWishes.length);
+        }, 5000);
+        return () => clearInterval(wishTimer);
+      }, [guestWishes]);
 
       // โหลดเพลงใหม่เมื่อ trackIndex เปลี่ยน พร้อมตั้งค่าวินาทีเริ่มต้นและเล่นต่อหากเปิดเสียงอยู่
       useEffect(() => {
@@ -316,6 +370,10 @@
       // เปิดการ์ดพร้อมเล่นเพลงที่สุ่มได้คลอเบาๆ (ข้ามไปวินาทีที่ 3 หากเป็น bgm1.mp3)
       const handleOpenCard = () => {
         setHasOpened(true);
+      // เปิดการ์ดพร้อมเล่นเพลงที่สุ่มได้คลอเบาๆ ทันที (ข้ามไปวินาทีที่ 3 หากเป็น bgm1.mp3)
+      const handleOpenCard = () => {
+        setHasOpened(true);
+        setIsPlaying(true);
         const audio = audioRef.current;
         if (audio) {
           audio.volume = 0.25;
@@ -323,12 +381,9 @@
           if (targetStart > 0 && audio.readyState >= 1) {
             audio.currentTime = targetStart;
           }
-          audio.play()
-            .then(() => setIsPlaying(true))
-            .catch(err => {
-              console.log("Audio autoplay prevented:", err);
-              setIsPlaying(false);
-            });
+          audio.play().catch(err => {
+            console.log("Audio play on open card error:", err);
+          });
         }
       };
 
@@ -369,8 +424,6 @@
         };
 
         // เชื่อมต่อ Google Apps Script Web App สำหรับบันทึกข้อมูลลงชีต PM-DB
-        const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzQ9ECA4TX9SNZC0DRaoPzt3H-Bm-IGQOUeuZNFxJKReSAG3oG4S1ZDHLiToVkDPkz74g/exec";
-
         try {
           if (GAS_WEB_APP_URL) {
             await fetch(GAS_WEB_APP_URL, {
@@ -380,8 +433,12 @@
               body: JSON.stringify(payload)
             });
           }
-          console.log("RSVP Data V1.9:", payload);
+          console.log("RSVP Data V2.0:", payload);
           setIsSubmitted(true);
+          // หน่วงเวลาเล็กน้อยให้ Google Sheet คำนวณสูตรในชีต "สรุป" เสร็จก่อนดึงยอดใหม่
+          setTimeout(() => {
+            fetchLiveGuestBoard();
+          }, 1500);
           showNotification('ส่งคำตอบรับและคำอวยพรเรียบร้อยแล้ว');
         } catch (error) {
           console.error("RSVP Submit Error:", error);
@@ -736,7 +793,7 @@
               </section>
 
               {/* BLOCK 7: ฟอร์มตอบรับเข้าร่วมงาน & คำอวยพรคู่บ่าวสาว (RSVP ครบ 5 ส่วน) */}
-              <section className="w-full bg-white/85 border border-olive-gold/40 rounded-2xl p-6 shadow-sm mb-10">
+              <section className="w-full bg-white/85 border border-olive-gold/40 rounded-2xl p-6 shadow-sm mb-8">
                 <div className="text-center mb-6">
                   <h3 className="font-serif text-lg tracking-[0.22em] text-olive-gold uppercase">RSVP</h3>
                   <p className="text-xs text-gray-500 mt-1">ตอบรับเข้าร่วมงานและเขียนคำอวยพรล่วงหน้า</p>
@@ -857,6 +914,94 @@
                     </button>
                   </div>
                 )}
+              </section>
+
+              {/* BLOCK 7.5: ยอดผู้ตอบรับเข้าร่วมงาน (ดึงจากชีต "สรุป" ไม่แสดงยอดคนไม่มา) & คำอวยพรจากแขก */}
+              <section className="w-full bg-white/80 border border-olive-gold/35 rounded-2xl p-6 shadow-sm mb-10 text-center">
+                <div className="flex items-center justify-between mb-4">
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-olive-gold/70 font-serif">Guest Gathering</span>
+                  <button
+                    type="button"
+                    onClick={fetchLiveGuestBoard}
+                    disabled={isLoadingBoard}
+                    className="text-[11px] text-olive-gold hover:text-olive-dark underline cursor-pointer"
+                  >
+                    {isLoadingBoard ? 'กำลังอัปเดต...' : 'รีเฟรชข้อมูล'}
+                  </button>
+                </div>
+
+                {/* กล่องสรุปยอดผู้ตอบรับเข้าร่วมงาน (รวม / ฝั่งเจ้าสาว / ฝั่งเจ้าบ่าว) */}
+                <div className="bg-paper-cream/90 border border-olive-gold/25 rounded-xl p-4 mb-6">
+                  <p className="text-xs font-medium text-charcoal-ink mb-2">
+                    ผู้ตอบรับยินดีมาร่วมแสดงความยินดีแล้ว
+                  </p>
+                  <p className="text-3xl font-serif font-semibold text-olive-gold leading-tight">
+                    {summaryStats.loaded ? `${summaryStats.totalGuests} ท่าน` : '— ท่าน'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-olive-gold/15 text-xs text-gray-600">
+                    <div>
+                      <span className="block text-[11px] text-gray-400">ฝั่งเจ้าสาว (มีนา)</span>
+                      <span className="font-medium text-charcoal-ink">
+                        {summaryStats.loaded ? `${summaryStats.brideSide} ท่าน` : '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[11px] text-gray-400">ฝั่งเจ้าบ่าว (ปอ)</span>
+                      <span className="font-medium text-charcoal-ink">
+                        {summaryStats.loaded ? `${summaryStats.groomSide} ท่าน` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* กล่องแสดงคำอวยพรจากแขก (ดึงจากชีต PM-DB) */}
+                <div className="text-left">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h4 className="font-serif text-sm tracking-[0.16em] text-olive-gold uppercase">
+                      Blessings &amp; Wishes
+                    </h4>
+                    {guestWishes.length > 0 && (
+                      <span className="text-[11px] text-gray-400">
+                        {activeWishIdx + 1} / {guestWishes.length}
+                      </span>
+                    )}
+                  </div>
+
+                  {guestWishes.length > 0 ? (
+                    <div className="bg-paper-cream/80 border border-olive-gold/25 rounded-xl p-4 min-h-[112px] flex flex-col justify-between fade-in-up">
+                      <p className="text-xs text-charcoal-ink leading-relaxed whitespace-pre-line">
+                        “{guestWishes[activeWishIdx].wish}”
+                      </p>
+                      <div className="mt-3 pt-2 border-t border-olive-gold/10 flex items-center justify-between text-[11px]">
+                        <span className="font-medium text-olive-gold">
+                          — {guestWishes[activeWishIdx].name}
+                        </span>
+                        {guestWishes.length > 1 && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setActiveWishIdx((prev) => (prev - 1 + guestWishes.length) % guestWishes.length)}
+                              className="px-2 py-0.5 rounded bg-white border border-olive-gold/25 text-olive-gold hover:bg-olive-gold/10 cursor-pointer"
+                            >
+                              ‹
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveWishIdx((prev) => (prev + 1) % guestWishes.length)}
+                              className="px-2 py-0.5 rounded bg-white border border-olive-gold/25 text-olive-gold hover:bg-olive-gold/10 cursor-pointer"
+                            >
+                              ›
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-paper-cream/60 border border-dashed border-olive-gold/30 rounded-xl p-5 text-center text-xs text-gray-400">
+                      ร่วมเขียนคำอวยพรแรกเป็นกำลังใจให้ สิริญญา และ ปิยะณัฐ ได้ในฟอร์มด้านบนเลยครับ/ค่ะ
+                    </div>
+                  )}
+                </div>
               </section>
 
               {/* เส้นรอยปรุรูปกรรไกรเอกลักษณ์จากการ์ดจริง */}
