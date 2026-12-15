@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Version V2.2.1 -->
+  <!-- Version V2.2.2 -->
   <title>Sirinya &amp; Piyanat Wedding Online Card</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
@@ -99,6 +99,9 @@
       alt: `Sirinya & Piyanat Pre-wedding ${idx + 1}`
     }));
 
+    // URL ของ Google Apps Script Web App สำหรับส่งและดึงข้อมูลจากชีต PM-DB
+    const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbz1KeodRD62U8KsH4Pt3t8rcvYgrFSvdjiD5kg2mp_vmI2tJe2qgHIaM4ojgII8pAamiw/exec";
+
     // โลโก้ตัวอักษรย่อ S & P สไตล์การ์ดจริง
     const MonogramSP = ({ className = "w-14 h-16" }) => (
       <svg viewBox="0 0 100 120" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -150,6 +153,7 @@
       const [trackIndex, setTrackIndex] = useState(() =>
         Math.floor(Math.random() * WEDDING_PLAYLIST.length)
       );
+      const currentTrack = WEDDING_PLAYLIST[trackIndex] || WEDDING_PLAYLIST[0];
 
       // สถานะหน้าจอ Welcome & เสียงเพลง
       const [hasOpened, setHasOpened] = useState(false);
@@ -166,13 +170,7 @@
       const [slideErrors, setSlideErrors] = useState({});
       const [qrError, setQrError] = useState(false);
 
-      // สถานะคำอวยพรจากแขก (ดึงจากชีต "PM-DB")
-      const [guestWishes, setGuestWishes] = useState([]);
-      const [activeWishIdx, setActiveWishIdx] = useState(0);
-      const [isLoadingBoard, setIsLoadingBoard] = useState(false);
-      const [boardError, setBoardError] = useState(false);
-
-      // สถานะฟอร์ม RSVP ทั้ง 5 ส่วนหลัก (ไม่เลือกฝั่งและสถานะไว้ล่วงหน้า ให้แขกเลือกเอง)
+      // สถานะแบบฟอร์ม RSVP (เริ่มต้นเป็นค่าว่างสำหรับฝั่งและสถานะ เพื่อให้แขกกดเลือกเอง)
       const [side, setSide] = useState('');
       const [relationship, setRelationship] = useState('พี่น้องในคริสตจักร');
       const [status, setStatus] = useState('');
@@ -182,31 +180,44 @@
       const [isSubmitting, setIsSubmitting] = useState(false);
       const [isSubmitted, setIsSubmitted] = useState(false);
 
-      // กล่องแจ้งเตือนแบบ Toast แทน alert()
+      // สถานะแจ้งเตือน Toast
       const [toastMsg, setToastMsg] = useState('');
-
-      const currentTrack = WEDDING_PLAYLIST[trackIndex];
-      const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzQ9ECA4TX9SNZC0DRaoPzt3H-Bm-IGQOUeuZNFxJKReSAG3oG4S1ZDHLiToVkDPkz74g/exec";
-
       const showToast = (msg) => {
         setToastMsg(msg);
-        setTimeout(() => setToastMsg(''), 3500);
+        setTimeout(() => {
+          setToastMsg((prev) => (prev === msg ? '' : prev));
+        }, 3200);
       };
 
-      // ฟังก์ชันย่อชื่อผู้ส่งคำอวยพรให้แสดงเพียงไม่กี่ตัวอักษรแรกเพื่อความเป็นส่วนตัว
+      // สถานะคำอวยพรจากแขก (ดึงจากชีต "PM-DB")
+      const [guestWishes, setGuestWishes] = useState([]);
+      const [activeWishIdx, setActiveWishIdx] = useState(0);
+      const [isLoadingBoard, setIsLoadingBoard] = useState(false);
+      const [boardError, setBoardError] = useState(false);
+
+      // ย่อชื่อผู้ส่งคำอวยพรให้แสดงเฉพาะไม่กี่ตัวอักษรแรก
       const formatShortSender = (rawName) => {
-        const cleanName = String(rawName || "").trim();
-        if (!cleanName || cleanName === "-") return "แขกผู้มีเกียรติ";
-        const chars = Array.from(cleanName);
-        if (chars.length <= 4) return cleanName;
-        return `${chars.slice(0, 4).join("")}...`;
+        const clean = String(rawName || '').trim();
+        if (!clean) return 'แขก...';
+        const chars = Array.from(clean);
+        if (chars.length <= 4) return clean;
+        return chars.slice(0, 4).join('') + '...';
       };
 
-      // ฟังก์ชันดึงคำอวยพรจากแขก (จากชีต "PM-DB")
+      // ฟังก์ชันดึงคำอวยพรจากแขก (รองรับทั้ง Fetch และ JSONP ทะลุข้อจำกัด CORS/Iframe)
       const fetchLiveGuestBoard = async () => {
         if (!GAS_WEB_APP_URL) return;
         setIsLoadingBoard(true);
         setBoardError(false);
+
+        const applyData = (data) => {
+          const list = Array.isArray(data) ? data : (Array.isArray(data?.wishes) ? data.wishes : []);
+          setGuestWishes(list);
+          setActiveWishIdx(0);
+          setBoardError(false);
+          setIsLoadingBoard(false);
+        };
+
         try {
           const response = await fetch(`${GAS_WEB_APP_URL}?action=wishes&t=${Date.now()}`, {
             method: 'GET',
@@ -215,14 +226,37 @@
           if (!response.ok) throw new Error('Network response was not ok');
           const textData = await response.text();
           const data = JSON.parse(textData);
-          const list = Array.isArray(data) ? data : (Array.isArray(data.wishes) ? data.wishes : []);
-          setGuestWishes(list);
-          setActiveWishIdx(0);
+          applyData(data);
         } catch (err) {
-          console.log("Live wishes fetch error:", err);
-          setBoardError(true);
-        } finally {
-          setIsLoadingBoard(false);
+          // หากติด CORS หรืออยู่ในหน้าต่าง Sandbox Iframe ให้ใช้วิธี JSONP ผ่านแท็ก <script>
+          const callbackName = 'gasWishesCallback_' + Date.now();
+          const scriptTag = document.createElement('script');
+
+          const cleanup = () => {
+            delete window[callbackName];
+            if (scriptTag.parentNode) scriptTag.parentNode.removeChild(scriptTag);
+          };
+
+          const timeoutId = setTimeout(() => {
+            cleanup();
+            setBoardError(true);
+            setIsLoadingBoard(false);
+          }, 8000);
+
+          window[callbackName] = (data) => {
+            clearTimeout(timeoutId);
+            cleanup();
+            applyData(data);
+          };
+
+          scriptTag.src = `${GAS_WEB_APP_URL}?action=wishes&callback=${callbackName}&t=${Date.now()}`;
+          scriptTag.onerror = () => {
+            clearTimeout(timeoutId);
+            cleanup();
+            setBoardError(true);
+            setIsLoadingBoard(false);
+          };
+          document.body.appendChild(scriptTag);
         }
       };
 
@@ -1099,4 +1133,3 @@
   </script>
 </body>
 </html>
-```
