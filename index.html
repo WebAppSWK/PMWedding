@@ -1,10 +1,9 @@
-```html
 <!DOCTYPE html>
 <html lang="th">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Version V2.1 -->
+  <!-- Version V2.2.1 -->
   <title>Sirinya &amp; Piyanat Wedding Online Card</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
@@ -171,11 +170,12 @@
       const [guestWishes, setGuestWishes] = useState([]);
       const [activeWishIdx, setActiveWishIdx] = useState(0);
       const [isLoadingBoard, setIsLoadingBoard] = useState(false);
+      const [boardError, setBoardError] = useState(false);
 
-      // สถานะฟอร์ม RSVP ทั้ง 5 ส่วนหลัก
-      const [side, setSide] = useState('เจ้าสาว');
+      // สถานะฟอร์ม RSVP ทั้ง 5 ส่วนหลัก (ไม่เลือกฝั่งและสถานะไว้ล่วงหน้า ให้แขกเลือกเอง)
+      const [side, setSide] = useState('');
       const [relationship, setRelationship] = useState('พี่น้องในคริสตจักร');
-      const [status, setStatus] = useState('attending');
+      const [status, setStatus] = useState('');
       const [guests, setGuests] = useState(1);
       const [name, setName] = useState('');
       const [wishes, setWishes] = useState('');
@@ -206,25 +206,30 @@
       const fetchLiveGuestBoard = async () => {
         if (!GAS_WEB_APP_URL) return;
         setIsLoadingBoard(true);
+        setBoardError(false);
         try {
-          const response = await fetch(`${GAS_WEB_APP_URL}?action=wishes&t=${Date.now()}`);
+          const response = await fetch(`${GAS_WEB_APP_URL}?action=wishes&t=${Date.now()}`, {
+            method: 'GET',
+            redirect: 'follow'
+          });
           if (!response.ok) throw new Error('Network response was not ok');
-          const data = await response.json();
-          if (data && Array.isArray(data.wishes)) {
-            setGuestWishes(data.wishes);
-            setActiveWishIdx(0);
-          }
+          const textData = await response.text();
+          const data = JSON.parse(textData);
+          const list = Array.isArray(data) ? data : (Array.isArray(data.wishes) ? data.wishes : []);
+          setGuestWishes(list);
+          setActiveWishIdx(0);
         } catch (err) {
-          console.log("Live wishes fetch fallback:", err);
+          console.log("Live wishes fetch error:", err);
+          setBoardError(true);
         } finally {
           setIsLoadingBoard(false);
         }
       };
 
-      // โหลดคำอวยพรเมื่อเปิดหน้าเว็บ และรีเฟรชหลังกดส่งฟอร์ม RSVP
+      // โหลดคำอวยพรเมื่อเปิดหน้าเว็บ
       useEffect(() => {
         fetchLiveGuestBoard();
-      }, [isSubmitted]);
+      }, []);
 
       // ฟังก์ชันเริ่มต้นเล่นเพลงจาก startTime ที่กำหนด (เช่น bgm1 เริ่มที่วินาทีที่ 3)
       const playAudioFromStartOffset = () => {
@@ -358,19 +363,30 @@
       // ส่งข้อมูล RSVP ไปยัง Google Sheets (ชีต PM-DB)
       const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!side) {
+          showToast('กรุณาเลือกฝั่งเจ้าสาว หรือ ฝั่งเจ้าบ่าว ก่อนครับ');
+          return;
+        }
+        if (!status) {
+          showToast('กรุณาเลือกสถานะการเข้าร่วมพิธีสมรสก่อนครับ');
+          return;
+        }
         if (!name.trim()) {
           showToast('กรุณาระบุชื่อ-นามสกุล หรือชื่อเล่นของท่านครับ');
           return;
         }
 
         setIsSubmitting(true);
+        const trimmedName = name.trim();
+        const trimmedWish = wishes.trim();
+
         const payload = {
-          name: name.trim(),
+          name: trimmedName,
           side,
           relationship,
           status,
           guests: status === 'attending' ? Number(guests) : 0,
-          wishes: wishes.trim()
+          wishes: trimmedWish
         };
 
         try {
@@ -382,8 +398,16 @@
               body: JSON.stringify(payload)
             });
           }
+          // แสดงคำอวยพรที่เพิ่งส่งขึ้นบอร์ดทันที และดึงข้อมูลล่าสุดจากชีตตามหลัง
+          if (trimmedWish) {
+            setGuestWishes(prev => [{ name: trimmedName, wish: trimmedWish }, ...prev]);
+            setActiveWishIdx(0);
+          }
           setIsSubmitted(true);
           showToast('บันทึกคำตอบรับและคำอวยพรเรียบร้อยแล้ว ขอบพระคุณครับ');
+          setTimeout(() => {
+            fetchLiveGuestBoard();
+          }, 1500);
         } catch (err) {
           console.error('RSVP Submit Error:', err);
           setIsSubmitted(true);
@@ -764,10 +788,10 @@
 
                 {!isSubmitted ? (
                   <form onSubmit={handleSubmit} className="space-y-4 text-left">
-                    {/* 1. ฝั่งเจ้าสาว / เจ้าบ่าว */}
+                    {/* 1. ฝั่งเจ้าสาว / เจ้าบ่าว (ไม่เลือกไว้ล่วงหน้า ให้แขกกดเลือกเอง) */}
                     <div>
                       <label className="block text-xs font-medium text-charcoal-ink mb-1.5">
-                        1. ท่านเป็นแขกฝั่งใด
+                        1. ท่านเป็นแขกฝั่งใด <span className="text-rose-500">*</span>
                       </label>
                       <div className="grid grid-cols-2 gap-2.5">
                         {['เจ้าสาว', 'เจ้าบ่าว'].map((option) => (
@@ -805,10 +829,10 @@
                       </select>
                     </div>
 
-                    {/* 3. สถานะเข้าร่วมงาน & จำนวนคน */}
+                    {/* 3. สถานะเข้าร่วมงาน & จำนวนคน (ไม่เลือกไว้ล่วงหน้า ให้แขกเลือกเอง) */}
                     <div>
                       <label className="block text-xs font-medium text-charcoal-ink mb-1.5">
-                        3. การเข้าร่วมพิธีสมรส
+                        3. การเข้าร่วมพิธีสมรส <span className="text-rose-500">*</span>
                       </label>
                       <div className="grid grid-cols-2 gap-2.5">
                         <button
@@ -817,7 +841,7 @@
                           className={`py-2.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
                             status === 'attending'
                               ? 'bg-sage-leaf text-white border-sage-leaf shadow-xs'
-                              : 'bg-paper-cream text-charcoal-ink border-olive-gold/30'
+                              : 'bg-paper-cream text-charcoal-ink border-olive-gold/30 hover:border-olive-gold'
                           }`}
                         >
                           ยินดีมาร่วมงาน
@@ -828,7 +852,7 @@
                           className={`py-2.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
                             status === 'declined'
                               ? 'bg-stone-600 text-white border-stone-600 shadow-xs'
-                              : 'bg-paper-cream text-charcoal-ink border-olive-gold/30'
+                              : 'bg-paper-cream text-charcoal-ink border-olive-gold/30 hover:border-olive-gold'
                           }`}
                         >
                           ไม่สามารถมาร่วมงานได้
@@ -978,7 +1002,9 @@
                     </div>
                   ) : (
                     <div className="bg-paper-cream/60 border border-dashed border-olive-gold/30 rounded-xl p-5 text-center text-xs text-gray-400">
-                      ร่วมเขียนคำอวยพรแรกเป็นกำลังใจให้ สิริญญา และ ปิยะณัฐ ได้ในฟอร์มด้านบนเลยครับ/ค่ะ
+                      {boardError
+                        ? 'กำลังรอเชื่อมต่อข้อมูลคำอวยพร (ตรวจสอบการ Deploy เวอร์ชันใหม่ของ Apps Script)'
+                        : 'ร่วมเขียนคำอวยพรแรกเป็นกำลังใจให้ สิริญญา และ ปิยะณัฐ ได้ในฟอร์มด้านบนเลยครับ/ค่ะ'}
                     </div>
                   )}
                 </div>
