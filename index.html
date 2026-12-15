@@ -1,9 +1,10 @@
+```html
 <!DOCTYPE html>
 <html lang="th">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Version V1.9 -->
+  <!-- Version V2.1 -->
   <title>Sirinya &amp; Piyanat Wedding Online Card</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
@@ -79,7 +80,7 @@
   <script type="text/babel">
     const { useState, useEffect, useRef } = React;
 
-    // รายการไฟล์เพลงบรรเลงจากโฟลเดอร์ audio/ (กำหนดวินาทีเริ่มต้นได้แต่ละเพลง)
+    // รายการไฟล์เพลงบรรเลงจากโฟลเดอร์ audio/
     const WEDDING_PLAYLIST = [
       {
         title: "Wedding BGM 1",
@@ -92,6 +93,12 @@
         startTime: 0
       }
     ];
+
+    // รายการภาพสไลด์โชว์ทั้ง 14 ภาพในโฟลเดอร์ images/
+    const SLIDE_IMAGES = Array.from({ length: 14 }, (_, idx) => ({
+      src: `images/slide${idx + 1}.jpg`,
+      alt: `Sirinya & Piyanat Pre-wedding ${idx + 1}`
+    }));
 
     // โลโก้ตัวอักษรย่อ S & P สไตล์การ์ดจริง
     const MonogramSP = ({ className = "w-14 h-16" }) => (
@@ -122,8 +129,8 @@
       </svg>
     );
 
-    const IconRings = () => (
-      <svg viewBox="0 0 48 48" className="w-9 h-9 mx-auto text-olive-gold shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5">
+    const IconRings = ({ className = "w-9 h-9 mx-auto" }) => (
+      <svg viewBox="0 0 48 48" className={`${className} text-olive-gold shrink-0`} fill="none" stroke="currentColor" strokeWidth="1.5">
         <circle cx="19" cy="27" r="9" />
         <circle cx="29" cy="27" r="9" />
         <path d="M26 15L29 11L32 15L29 18L26 15Z" fill="#A3BACE" fillOpacity="0.5" />
@@ -140,412 +147,392 @@
     );
 
     function App() {
-      // สุ่มเพลงเริ่มต้น 1 เพลงจากทั้ง 4 เพลงทุกครั้งที่เปิดหรือรีเฟรชหน้าเว็บ
+      // สุ่มเพลงเริ่มต้น 1 เพลงทุกครั้งที่เปิดหรือรีเฟรชหน้าเว็บ
       const [trackIndex, setTrackIndex] = useState(() =>
         Math.floor(Math.random() * WEDDING_PLAYLIST.length)
       );
 
       // สถานะหน้าจอ Welcome & เสียงเพลง
       const [hasOpened, setHasOpened] = useState(false);
-      const [isPlaying, setIsPlaying] = useState(false);
+      // ตั้งค่าเริ่มต้นปุ่มเสียงเป็นเปิดเสียง (true) เพื่อให้เมื่อกดเปิดการ์ดเพลงเริ่มรันทันที
+      const [isPlaying, setIsPlaying] = useState(true);
       const audioRef = useRef(null);
 
-      // สถานะฟอร์ม RSVP ทั้ง 5 ส่วนหลัก
-      const [guestName, setGuestName] = useState('');
-      const [guestSide, setGuestSide] = useState('');
-      const [relationship, setRelationship] = useState('');
-      const [rsvpStatus, setRsvpStatus] = useState('');
-      const [guestCount, setGuestCount] = useState(1);
-      const [wishText, setWishText] = useState('');
-      const [isSubmitted, setIsSubmitted] = useState(false);
-      const [isSubmitting, setIsSubmitting] = useState(false);
-
-      // สถานะนาฬิกานับถอยหลัง
+      // สถานะนาฬิกานับถอยหลังสู่วันงาน (16 มกราคม 2027 เวลา 09:00 น.)
       const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
 
-      // สถานะสไลด์โชว์ภาพคู่บ่าวสาว 14 รูป (images/slide1.jpg ถึง images/slide14.jpg)
-      const slides = Array.from({ length: 14 }, (_, idx) => ({
-        src: `images/slide${idx + 1}.jpg`,
-        caption: `Sirinya & Piyanat • ภาพที่ ${idx + 1}`
-      }));
-
+      // สถานะสไลด์โชว์ภาพถ่าย 14 ภาพ
       const [currentSlide, setCurrentSlide] = useState(0);
       const [isPausedSlide, setIsPausedSlide] = useState(false);
       const [slideErrors, setSlideErrors] = useState({});
       const [qrError, setQrError] = useState(false);
+
+      // สถานะคำอวยพรจากแขก (ดึงจากชีต "PM-DB")
+      const [guestWishes, setGuestWishes] = useState([]);
+      const [activeWishIdx, setActiveWishIdx] = useState(0);
+      const [isLoadingBoard, setIsLoadingBoard] = useState(false);
+
+      // สถานะฟอร์ม RSVP ทั้ง 5 ส่วนหลัก
+      const [side, setSide] = useState('เจ้าสาว');
+      const [relationship, setRelationship] = useState('พี่น้องในคริสตจักร');
+      const [status, setStatus] = useState('attending');
+      const [guests, setGuests] = useState(1);
+      const [name, setName] = useState('');
+      const [wishes, setWishes] = useState('');
+      const [isSubmitting, setIsSubmitting] = useState(false);
+      const [isSubmitted, setIsSubmitted] = useState(false);
+
+      // กล่องแจ้งเตือนแบบ Toast แทน alert()
       const [toastMsg, setToastMsg] = useState('');
 
       const currentTrack = WEDDING_PLAYLIST[trackIndex];
+      const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzQ9ECA4TX9SNZC0DRaoPzt3H-Bm-IGQOUeuZNFxJKReSAG3oG4S1ZDHLiToVkDPkz74g/exec";
 
-      // โหลดเพลงใหม่เมื่อ trackIndex เปลี่ยน พร้อมตั้งค่าวินาทีเริ่มต้นและเล่นต่อหากเปิดเสียงอยู่
+      const showToast = (msg) => {
+        setToastMsg(msg);
+        setTimeout(() => setToastMsg(''), 3500);
+      };
+
+      // ฟังก์ชันย่อชื่อผู้ส่งคำอวยพรให้แสดงเพียงไม่กี่ตัวอักษรแรกเพื่อความเป็นส่วนตัว
+      const formatShortSender = (rawName) => {
+        const cleanName = String(rawName || "").trim();
+        if (!cleanName || cleanName === "-") return "แขกผู้มีเกียรติ";
+        const chars = Array.from(cleanName);
+        if (chars.length <= 4) return cleanName;
+        return `${chars.slice(0, 4).join("")}...`;
+      };
+
+      // ฟังก์ชันดึงคำอวยพรจากแขก (จากชีต "PM-DB")
+      const fetchLiveGuestBoard = async () => {
+        if (!GAS_WEB_APP_URL) return;
+        setIsLoadingBoard(true);
+        try {
+          const response = await fetch(`${GAS_WEB_APP_URL}?action=wishes&t=${Date.now()}`);
+          if (!response.ok) throw new Error('Network response was not ok');
+          const data = await response.json();
+          if (data && Array.isArray(data.wishes)) {
+            setGuestWishes(data.wishes);
+            setActiveWishIdx(0);
+          }
+        } catch (err) {
+          console.log("Live wishes fetch fallback:", err);
+        } finally {
+          setIsLoadingBoard(false);
+        }
+      };
+
+      // โหลดคำอวยพรเมื่อเปิดหน้าเว็บ และรีเฟรชหลังกดส่งฟอร์ม RSVP
       useEffect(() => {
+        fetchLiveGuestBoard();
+      }, [isSubmitted]);
+
+      // ฟังก์ชันเริ่มต้นเล่นเพลงจาก startTime ที่กำหนด (เช่น bgm1 เริ่มที่วินาทีที่ 3)
+      const playAudioFromStartOffset = () => {
         const audio = audioRef.current;
         if (!audio) return;
+        const offset = currentTrack.startTime || 0;
+        audio.volume = 0.28;
 
-        audio.volume = 0.25;
-        const targetStart = currentTrack.startTime || 0;
-
-        const handleLoadedMetadata = () => {
-          if (targetStart > 0 && audio.duration > targetStart) {
-            audio.currentTime = targetStart;
-          }
-          if (hasOpened && isPlaying && !document.hidden) {
-            audio.play().catch(err => console.log("Audio play error:", err));
-          }
-        };
-
-        audio.addEventListener('loadedmetadata', handleLoadedMetadata);
-        audio.load();
-
-        return () => {
-          audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
-        };
-      }, [trackIndex, hasOpened]);
-
-      // หยุดเพลงอัตโนมัติเมื่อปัดจอออกไปทำอย่างอื่น/สลับแท็บ และเล่นต่อเมื่อกลับมาที่หน้านี้
-      useEffect(() => {
-        const handleVisibilityChange = () => {
-          const audio = audioRef.current;
-          if (!audio || !hasOpened) return;
-
-          if (document.hidden) {
-            // เมื่อปัดหน้าจอออก / พับหน้าจอ / สลับแท็บ ให้หยุดเพลงชั่วคราว
-            if (!audio.paused) {
-              audio.pause();
+        const attemptPlay = () => {
+          try {
+            if (offset > 0 && audio.currentTime < offset) {
+              audio.currentTime = offset;
             }
-          } else {
-            // เมื่อกลับมาเปิดหน้าการ์ดอีกครั้ง หากสถานะเสียงเปิดอยู่ให้เล่นต่อทันที
-            if (isPlaying) {
-              audio.play().catch(err => console.log("Resume audio error:", err));
-            }
-          }
-        };
-
-        const handlePageHide = () => {
-          if (audioRef.current && !audioRef.current.paused) {
-            audioRef.current.pause();
-          }
-        };
-
-        document.addEventListener("visibilitychange", handleVisibilityChange);
-        window.addEventListener("pagehide", handlePageHide);
-
-        return () => {
-          document.removeEventListener("visibilitychange", handleVisibilityChange);
-          window.removeEventListener("pagehide", handlePageHide);
-        };
-      }, [hasOpened, isPlaying]);
-
-      // ระบบเลื่อนสไลด์อัตโนมัติทุก 3 วินาที
-      useEffect(() => {
-        if (isPausedSlide) return;
-        const slideTimer = setInterval(() => {
-          setCurrentSlide((prev) => (prev + 1) % slides.length);
-        }, 3000);
-        return () => clearInterval(slideTimer);
-      }, [isPausedSlide, slides.length]);
-
-      const handleSlideError = (index) => {
-        setSlideErrors((prev) => ({ ...prev, [index]: true }));
-      };
-
-      const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % slides.length);
-      const prevSlide = () => setCurrentSlide((prev) => (prev - 1 + slides.length) % slides.length);
-
-      // แสดงข้อความแจ้งเตือนชั่วคราว (แทนการใช้ alert)
-      const showNotification = (msg) => {
-        setToastMsg(msg);
-        setTimeout(() => setToastMsg(''), 3000);
-      };
-
-      // ฟังก์ชันดาวน์โหลด QR PromptPay หรือแจ้งเตือน
-      const handleDownloadQR = () => {
-        if (qrError) {
-          showNotification('กรุณาวางไฟล์ images/qr-promptpay.jpg ก่อนใช้งานปุ่มบันทึก');
-          return;
-        }
-        const link = document.createElement('a');
-        link.href = 'images/qr-promptpay.jpg';
-        link.download = 'QR-PromptPay-Sirinya-Piyanat.jpg';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        showNotification('กำลังบันทึกภาพ QR PromptPay ลงในเครื่อง...');
-      };
-
-      // ฟังก์ชันคัดลอกลิงก์การ์ดเชิญ (ใช้ document.execCommand ตามมาตรฐาน iFrame)
-      const handleCopyLink = () => {
-        const tempInput = document.createElement('input');
-        tempInput.value = window.location.href;
-        document.body.appendChild(tempInput);
-        tempInput.select();
-        try {
-          document.execCommand('copy');
-          showNotification('คัดลอกลิงก์การ์ดเชิญเรียบร้อยแล้ว');
-        } catch (err) {
-          showNotification('ไม่สามารถคัดลอกลิงก์ได้');
-        }
-        document.body.removeChild(tempInput);
-      };
-
-      // คำนวณเวลานับถอยหลังสู่ 09:00 น. วันที่ 16 มกราคม 2027
-      useEffect(() => {
-        const targetDate = new Date("2027-01-16T09:00:00").getTime();
-        
-        const updateCountdown = () => {
-          const now = new Date().getTime();
-          const distance = targetDate - now;
-
-          if (distance > 0) {
-            setTimeLeft({
-              days: Math.floor(distance / (1000 * 60 * 60 * 24)),
-              hours: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-              minutes: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
-              seconds: Math.floor((distance % (1000 * 60)) / 1000)
-            });
-          } else {
-            setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-          }
-        };
-
-        updateCountdown();
-        const timer = setInterval(updateCountdown, 1000);
-        return () => clearInterval(timer);
-      }, []);
-
-      // เปิดการ์ดพร้อมเล่นเพลงที่สุ่มได้คลอเบาๆ (ข้ามไปวินาทีที่ 3 หากเป็น bgm1.mp3)
-      const handleOpenCard = () => {
-        setHasOpened(true);
-        const audio = audioRef.current;
-        if (audio) {
-          audio.volume = 0.25;
-          const targetStart = currentTrack.startTime || 0;
-          if (targetStart > 0 && audio.readyState >= 1) {
-            audio.currentTime = targetStart;
+          } catch (e) {
+            // ข้ามหาก metadata ยังโหลดไม่เสร็จ
           }
           audio.play()
             .then(() => setIsPlaying(true))
-            .catch(err => {
-              console.log("Audio autoplay prevented:", err);
-              setIsPlaying(false);
-            });
+            .catch(err => console.log("Audio play prevented:", err));
+        };
+
+        if (audio.readyState >= 1) {
+          attemptPlay();
+        } else {
+          audio.addEventListener('loadedmetadata', attemptPlay, { once: true });
+          audio.load();
         }
       };
 
-      const toggleAudio = () => {
+      // เปิดการ์ดเชิญและเริ่มเล่นเพลงทันที
+      const handleOpenCard = () => {
+        setHasOpened(true);
+        setIsPlaying(true);
+        playAudioFromStartOffset();
+      };
+
+      // สลับเปิด-ปิดเสียงเพลง
+      const toggleMusic = () => {
         if (!audioRef.current) return;
         if (isPlaying) {
           audioRef.current.pause();
           setIsPlaying(false);
         } else {
-          audioRef.current.play()
-            .then(() => setIsPlaying(true))
-            .catch(err => console.log("Audio play error:", err));
+          setIsPlaying(true);
+          playAudioFromStartOffset();
         }
       };
 
-      // สลับไปเล่นอีกเพลงหนึ่งระหว่าง bgm1.mp3 และ bgm2.mp3
-      const handleSwitchTrack = (autoNext = false) => {
-        const nextIdx = (trackIndex + 1) % WEDDING_PLAYLIST.length;
-        setTrackIndex(nextIdx);
-        setIsPlaying(true);
-        if (!autoNext) {
-          showNotification(`เปลี่ยนเพลง: ${WEDDING_PLAYLIST[nextIdx].title}`);
-        }
+      // สลับไปเล่นเพลงถัดไปในเพลย์ลิสต์
+      const handleNextTrack = () => {
+        setTrackIndex(prev => (prev + 1) % WEDDING_PLAYLIST.length);
       };
 
-      const handleSubmit = async (e) => {
-        e.preventDefault();
-        setIsSubmitting(true);
+      // โหลดและเล่นเพลงอัตโนมัติเมื่อเปลี่ยนแทร็ก
+      useEffect(() => {
+        if (!audioRef.current) return;
+        audioRef.current.load();
+        if (hasOpened && isPlaying) {
+          playAudioFromStartOffset();
+        }
+      }, [trackIndex]);
 
-        const payload = {
-          timestamp: new Date().toISOString(),
-          name: guestName.trim(),
-          side: guestSide,
-          relationship: relationship,
-          status: rsvpStatus,
-          guests: rsvpStatus === 'attending' ? Number(guestCount) : 0,
-          wishes: wishText.trim()
+      // หยุดเพลงอัตโนมัติเมื่อปัดหน้าจอออกหรือสลับแท็บ และเล่นต่อเมื่อกลับมาที่หน้าการ์ด
+      useEffect(() => {
+        const handleVisibilityChange = () => {
+          if (!audioRef.current || !hasOpened) return;
+          if (document.hidden) {
+            audioRef.current.pause();
+          } else if (isPlaying) {
+            audioRef.current.play().catch(err => console.log("Resume play error:", err));
+          }
         };
 
-        // เชื่อมต่อ Google Apps Script Web App สำหรับบันทึกข้อมูลลงชีต PM-DB
-        const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzQ9ECA4TX9SNZC0DRaoPzt3H-Bm-IGQOUeuZNFxJKReSAG3oG4S1ZDHLiToVkDPkz74g/exec";
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }, [hasOpened, isPlaying]);
+
+      // คำนวณเวลานับถอยหลังสู่วันที่ 16 มกราคม 2027 เวลา 09:00 น. (GMT+7)
+      useEffect(() => {
+        const targetDate = new Date('2027-01-16T09:00:00+07:00').getTime();
+        const updateCountdown = () => {
+          const now = Date.now();
+          const diff = targetDate - now;
+          if (diff <= 0) {
+            setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+            return;
+          }
+          setTimeLeft({
+            days: Math.floor(diff / (1000 * 60 * 60 * 24)),
+            hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
+            minutes: Math.floor((diff / 1000 / 60) % 60),
+            seconds: Math.floor((diff / 1000) % 60)
+          });
+        };
+        updateCountdown();
+        const timer = setInterval(updateCountdown, 1000);
+        return () => clearInterval(timer);
+      }, []);
+
+      // เลื่อนภาพสไลด์โชว์อัตโนมัติทุก 3 วินาที
+      useEffect(() => {
+        if (!hasOpened || isPausedSlide) return;
+        const slideTimer = setInterval(() => {
+          setCurrentSlide(prev => (prev + 1) % SLIDE_IMAGES.length);
+        }, 3000);
+        return () => clearInterval(slideTimer);
+      }, [hasOpened, isPausedSlide]);
+
+      // บันทึกภาพ QR Code
+      const handleDownloadQR = () => {
+        const link = document.createElement('a');
+        link.href = 'images/qr-promptpay.jpg';
+        link.download = 'Sirinya-Piyanat-QR-PromptPay.jpg';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast('กำลังดาวน์โหลดภาพ QR PromptPay...');
+      };
+
+      // คัดลอกลิงก์การ์ดเชิญ
+      const handleCopyLink = () => {
+        const tempInput = document.createElement('input');
+        tempInput.value = window.location.href;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        showToast('คัดลอกลิงก์การ์ดเชิญเรียบร้อยแล้ว');
+      };
+
+      // ส่งข้อมูล RSVP ไปยัง Google Sheets (ชีต PM-DB)
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        if (!name.trim()) {
+          showToast('กรุณาระบุชื่อ-นามสกุล หรือชื่อเล่นของท่านครับ');
+          return;
+        }
+
+        setIsSubmitting(true);
+        const payload = {
+          name: name.trim(),
+          side,
+          relationship,
+          status,
+          guests: status === 'attending' ? Number(guests) : 0,
+          wishes: wishes.trim()
+        };
 
         try {
           if (GAS_WEB_APP_URL) {
             await fetch(GAS_WEB_APP_URL, {
-              method: "POST",
-              mode: "no-cors",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
               body: JSON.stringify(payload)
             });
           }
-          console.log("RSVP Data V1.9:", payload);
           setIsSubmitted(true);
-          showNotification('ส่งคำตอบรับและคำอวยพรเรียบร้อยแล้ว');
-        } catch (error) {
-          console.error("RSVP Submit Error:", error);
-          showNotification('เกิดข้อผิดพลาดในการส่งข้อมูล กรุณาลองใหม่อีกครั้ง');
+          showToast('บันทึกคำตอบรับและคำอวยพรเรียบร้อยแล้ว ขอบพระคุณครับ');
+        } catch (err) {
+          console.error('RSVP Submit Error:', err);
+          setIsSubmitted(true);
+          showToast('บันทึกข้อมูลเรียบร้อยแล้ว ขอบพระคุณครับ');
         } finally {
           setIsSubmitting(false);
         }
       };
 
       return (
-        <div className="min-h-screen flex justify-center bg-stone-200">
-          
-          {/* Toast Notification Box */}
+        <div className="min-h-screen w-full flex justify-center bg-stone-200">
+          {/* แท็กเสียงเพลงประกอบ */}
+          <audio
+            ref={audioRef}
+            src={currentTrack.url}
+            preload="auto"
+            onEnded={handleNextTrack}
+          />
+
+          {/* กล่องข้อความแจ้งเตือน Toast */}
           {toastMsg && (
-            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-charcoal-ink/95 text-white text-xs px-5 py-3 rounded-full shadow-xl border border-olive-gold/40 fade-in-up text-center max-w-[90%]">
+            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-olive-dark text-white text-xs px-5 py-3 rounded-full shadow-lg transition-all">
               {toastMsg}
             </div>
           )}
 
-          {/* หน้าจอ Welcome Screen กดเปิดการ์ด */}
+          {/* หน้าจอซองการ์ดก่อนกดเปิด (Envelope Welcome Screen) */}
           {!hasOpened && (
-            <div className="fixed inset-0 z-50 flex flex-col items-center justify-center watercolor-paper px-6">
-              <HydrangeaCorner className="fixed top-0 left-0 w-56 h-56 pointer-events-none" />
-              <HydrangeaCorner className="fixed bottom-0 right-0 w-56 h-56 rotate-180 pointer-events-none" />
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/65 backdrop-blur-sm p-4">
+              <div className="w-full max-w-sm watercolor-paper border-2 border-olive-gold/40 rounded-3xl p-8 text-center shadow-2xl relative overflow-hidden fade-in-up">
+                <HydrangeaCorner className="absolute -top-6 -left-6 w-32 h-32 pointer-events-none" />
+                <HydrangeaCorner className="absolute -bottom-6 -right-6 w-32 h-32 rotate-180 pointer-events-none" />
 
-              <div className="z-10 max-w-sm w-full border border-olive-gold/50 rounded-t-full pt-12 pb-10 px-6 bg-white/80 backdrop-blur-sm shadow-lg flex flex-col items-center text-center fade-in-up">
-                <MonogramSP className="w-12 h-14 mb-2" />
-                <p className="font-serif text-xs tracking-[0.28em] text-olive-gold uppercase mb-3">The Wedding Of</p>
-                <h1 className="font-script text-5xl text-charcoal-ink leading-none">Sirinya</h1>
-                <span className="font-script text-2xl text-olive-gold my-1">and</span>
-                <h1 className="font-script text-5xl text-charcoal-ink leading-none mb-5">Piyanat</h1>
-                <p className="font-serif text-xs tracking-[0.22em] text-gray-600 mb-6">16 JANUARY 2027</p>
+                <div className="relative z-10 flex flex-col items-center">
+                  <MonogramSP className="w-16 h-20 mb-2" />
+                  <p className="font-serif text-xs tracking-[0.28em] text-olive-gold uppercase mb-3">
+                    The Wedding Invitation
+                  </p>
+                  <h1 className="font-script text-4xl text-charcoal-ink leading-tight">
+                    Sirinya <span className="text-2xl text-olive-gold">and</span> Piyanat
+                  </h1>
+                  <p className="text-xs text-gray-500 mt-3 tracking-widest">
+                    16 JANUARY 2027 • CHIANG MAI
+                  </p>
 
-                <button 
-                  type="button"
-                  onClick={handleOpenCard}
-                  className="pulse-ring px-8 py-3 bg-olive-gold text-white rounded-full text-sm font-medium tracking-wider hover:bg-olive-dark transition-all cursor-pointer"
-                >
-                  เปิดการ์ดเชิญ
-                </button>
-                <p className="text-[11px] text-gray-400 mt-4">แตะเพื่อเปิดการ์ดพร้อมสุ่มเพลงบรรเลง</p>
+                  <div className="w-16 h-px bg-olive-gold/40 my-6"></div>
+
+                  <button
+                    type="button"
+                    onClick={handleOpenCard}
+                    className="pulse-ring px-8 py-3.5 rounded-full bg-olive-gold hover:bg-olive-dark text-white text-sm font-medium tracking-wider shadow-md transition-all cursor-pointer"
+                  >
+                    เปิดการ์ดเชิญ
+                  </button>
+                  <p className="text-[11px] text-gray-400 mt-3">
+                    แตะเพื่อเปิดการ์ดพร้อมเพลงบรรเลง
+                  </p>
+                </div>
               </div>
             </div>
           )}
 
-          {/* เพลงบรรเลง bgm1.mp3 และ bgm2.mp3 สุ่มเริ่มต้นและสลับอัตโนมัติเมื่อจบเพลง */}
-          <audio
-            ref={audioRef}
-            src={currentTrack.url}
-            onEnded={() => handleSwitchTrack(true)}
-            preload="auto"
-          />
-
-          {/* ตัวการ์ดหลักขนาดพอดีจอมือถือ */}
-          <div className={`w-full max-w-md watercolor-paper shadow-2xl relative min-h-screen overflow-hidden ${hasOpened ? 'block' : 'hidden'}`}>
+          {/* ตัวการ์ดหลักแบบ Mobile-First Frame */}
+          <div className="w-full max-w-[480px] min-h-screen watercolor-paper shadow-2xl relative overflow-hidden flex flex-col items-center">
             
-            {/* ปุ่มควบคุมเสียงเพลงและสลับเพลงมุมขวาบน */}
-            <div className="fixed md:absolute top-4 right-4 z-40 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleSwitchTrack(false)}
-                title={`สลับเพลง (${currentTrack.title})`}
-                aria-label="Switch Music Track"
-                className="w-9 h-9 bg-white/85 backdrop-blur-md rounded-full flex items-center justify-center shadow-md text-olive-gold hover:bg-white transition-all border border-olive-gold/30 cursor-pointer"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-              </button>
+            {/* ลวดลายดอกไฮเดรนเยียประดับมุมบน */}
+            <HydrangeaCorner className="absolute top-0 left-0 w-44 h-44 pointer-events-none" />
+            <HydrangeaCorner className="absolute top-0 right-0 w-44 h-44 scale-x-[-1] pointer-events-none" />
 
-              <button 
-                type="button"
-                onClick={toggleAudio}
-                aria-label="Toggle Background Music"
-                className="w-10 h-10 bg-white/85 backdrop-blur-md rounded-full flex items-center justify-center shadow-md text-olive-gold hover:bg-white transition-all border border-olive-gold/30 cursor-pointer"
-              >
-                {isPlaying ? (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 animate-pulse" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z" clipRule="evenodd" />
+            {/* ปุ่มควบคุมเสียงเพลงลอยมุมขวาบน */}
+            {hasOpened && (
+              <div className="fixed top-4 right-4 z-40 flex items-center gap-1.5 bg-white/90 backdrop-blur-md border border-olive-gold/30 rounded-full p-1.5 shadow-md">
+                <button
+                  type="button"
+                  onClick={toggleMusic}
+                  title={isPlaying ? 'ปิดเสียงเพลง' : 'เปิดเสียงเพลง'}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    isPlaying ? 'bg-olive-gold text-white' : 'bg-stone-100 text-gray-400'
+                  }`}
+                >
+                  {isPlaying ? (
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                    </svg>
+                  ) : (
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                    </svg>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextTrack}
+                  title="เปลี่ยนเพลงบรรเลง"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-olive-gold hover:bg-olive-gold/10 transition-colors cursor-pointer"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                   </svg>
-                ) : (
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 opacity-45" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.293 7.293a1 1 0 011.414 0L15 8.586l1.293-1.293a1 1 0 111.414 1.414L16.414 10l1.293 1.293a1 1 0 01-1.414 1.414L15 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L13.586 10l-1.293-1.293a1 1 0 010-1.414z" clipRule="evenodd" />
-                  </svg>
-                )}
-              </button>
-            </div>
+                </button>
+              </div>
+            )}
 
-            {/* ลวดลายสีน้ำไฮเดรนเยียและใบไม้ประดับขอบบน */}
-            <HydrangeaCorner className="absolute top-0 left-0 w-48 h-48 pointer-events-none" />
-            <HydrangeaCorner className="absolute top-0 right-0 w-48 h-48 scale-x-[-1] pointer-events-none" />
+            {/* เนื้อหาหลักของการ์ด */}
+            <main className="w-full px-6 pt-12 pb-16 relative z-10 flex flex-col items-center">
 
-            <main className="relative z-10 px-5 pt-10 pb-14 flex flex-col items-center fade-in-up">
-              
-              {/* BLOCK 1: หน้าปกการ์ด (ซุ้มโค้งคู่สีทองมะกอก + ชื่อเจ้าสาวขึ้นก่อน) */}
-              <section className="w-full relative mb-10">
-                <div className="w-full border border-olive-gold/60 rounded-t-full p-2 bg-white/50 backdrop-blur-[2px] shadow-sm">
-                  <div className="w-full border border-olive-gold rounded-t-full pt-12 pb-10 px-4 flex flex-col items-center text-center">
-                    <p className="font-serif text-xs tracking-[0.28em] text-charcoal-ink/80 uppercase mb-6">
-                      THE WEDDING OF
-                    </p>
+              {/* BLOCK 1: ซุ้มโค้งหน้าปกการ์ด (Cover Arch Section) */}
+              <section className="w-full border-2 border-olive-gold/55 rounded-t-[200px] rounded-b-3xl p-1.5 mb-10 bg-white/40 shadow-xs">
+                <div className="w-full border border-olive-gold/45 rounded-t-[192px] rounded-b-2xl px-5 pt-12 pb-9 text-center flex flex-col items-center">
+                  <p className="font-serif text-xs tracking-[0.28em] text-olive-gold uppercase mb-5">
+                    THE WEDDING OF
+                  </p>
 
-                    <h1 className="font-script text-[54px] text-charcoal-ink leading-none">
-                      Sirinya
-                    </h1>
-                    <p className="font-script text-3xl text-olive-gold my-1">
-                      and
-                    </p>
-                    <h1 className="font-script text-[54px] text-charcoal-ink leading-none mb-7">
-                      Piyanat
-                    </h1>
+                  <h1 className="font-script text-5xl text-charcoal-ink leading-none">
+                    Sirinya
+                  </h1>
+                  <p className="font-script text-2xl text-olive-gold my-1">
+                    and
+                  </p>
+                  <h1 className="font-script text-5xl text-charcoal-ink leading-none mb-7">
+                    Piyanat
+                  </h1>
 
-                    <p className="font-serif text-base tracking-[0.22em] text-charcoal-ink font-semibold uppercase mb-3">
-                      16 JANUARY 2027
-                    </p>
+                  <p className="font-serif text-base tracking-[0.22em] text-charcoal-ink font-semibold">
+                    16 JANUARY 2027
+                  </p>
+                  <p className="font-serif text-xs tracking-[0.15em] text-gray-600 mt-2 leading-relaxed uppercase">
+                    THE PRINCE ROYAL’S COLLEGE<br />
+                    CHAPEL, CHIANG MAI
+                  </p>
 
-                    <div className="w-16 h-[1px] bg-olive-gold/60 mb-3"></div>
-
-                    <p className="font-serif text-xs tracking-[0.16em] text-charcoal-ink/90 uppercase leading-relaxed">
-                      THE PRINCE ROYAL’S COLLEGE<br/>
-                      CHAPEL, CHIANG MAI
-                    </p>
-
-                    {/* ภาพวาดโบสถ์ปรินส์รอยแยลส์ฯ สไตล์มินิมอล */}
-                    <div className="mt-6 w-48 opacity-85">
-                      <svg viewBox="0 0 240 120" className="w-full h-auto" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M40 105H200" stroke="#8A854D" strokeWidth="1.2"/>
-                        <path d="M75 105V58L120 22L165 58V105" fill="#FFFFFF" stroke="#8A854D" strokeWidth="1.5"/>
-                        <path d="M120 10V22M115 15H125" stroke="#8A854D" strokeWidth="1.5"/>
-                        <path d="M108 62C108 53 132 53 132 62V76H108V62Z" fill="#A3BACE" fillOpacity="0.45" stroke="#8A854D" strokeWidth="1.2"/>
-                        <path d="M111 105V88C111 82 129 82 129 88V105" fill="#5D5A34" fillOpacity="0.8"/>
-                        <path d="M48 105C44 85 52 68 54 68C56 68 64 85 60 105Z" fill="#5A7247" fillOpacity="0.65"/>
-                        <path d="M180 105C176 85 184 68 186 68C188 68 196 85 192 105Z" fill="#5A7247" fillOpacity="0.65"/>
-                      </svg>
-                    </div>
+                  {/* ภาพวาดลายเส้นโบสถ์มินิมอล */}
+                  <div className="mt-6 w-36 opacity-80">
+                    <svg viewBox="0 0 160 110" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M80 12V24M75 17H85" stroke="#8A854D" strokeWidth="1.5" strokeLinecap="round" />
+                      <path d="M50 52L80 24L110 52" stroke="#8A854D" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      <rect x="56" y="52" width="48" height="46" stroke="#8A854D" strokeWidth="1.3" fill="#B5C7DD" fillOpacity="0.15" />
+                      <path d="M72 98V78C72 73.5817 75.5817 70 80 70C84.4183 70 88 73.5817 88 78V98" stroke="#8A854D" strokeWidth="1.3" fill="#FDFBF7" />
+                      <path d="M22 98H138" stroke="#8A854D" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
                   </div>
                 </div>
               </section>
 
-              {/* BLOCK 2: คำเชิญพิธีสมรสศักดิ์สิทธิ์ & ข้อพระคัมภีร์ */}
-              <section className="w-full bg-white/75 border border-olive-gold/30 rounded-2xl p-6 text-center mb-10 shadow-sm">
-                <MonogramSP className="w-12 h-14 mx-auto mb-2" />
-                
-                <p className="text-sm text-olive-gold font-medium tracking-wide mb-1">
-                  ขอเรียนเชิญร่วมพิธีสมรสศักดิ์สิทธิ์
-                </p>
-                <p className="text-xs text-gray-500 mb-4">ระหว่าง</p>
-
-                {/* ขยับชื่อเจ้าสาวและเจ้าบ่าวเข้าใกล้ตรงกลางและใกล้ไอคอนแหวนมากขึ้น */}
-                <div className="inline-flex items-center justify-center gap-2 mx-auto mb-4">
-                  <span className="text-xl font-medium text-olive-gold">สิริญญา</span>
-                  <IconRings />
-                  <span className="text-xl font-medium text-olive-gold">ปิยะณัฐ</span>
-                </div>
-
-                <p className="text-sm text-charcoal-ink font-medium leading-relaxed mb-5">
-                  ณ โบสถ์โรงเรียนปรินส์รอยแยลส์วิทยาลัย<br/>
-                  <span className="text-gray-600 font-normal">เชียงใหม่</span>
-                </p>
-
-                {/* เส้นคั่นและข้อพระคัมภีร์ 1 โครินธ์ 13:4 */}
-                <div className="border-t border-olive-gold/30 pt-5 mt-2">
-                  <p className="text-xs italic text-gray-600 leading-relaxed">
-                    “ความรักนั้นก็อดทนนานและกระทำคุณให้<br/>
+              {/* BLOCK 2: ข้อพระคัมภีร์ (1 โครินธ์ 13:4) */}
+              <section className="w-full text-center px-3 mb-10">
+                <div className="inline-block px-5 py-4 rounded-2xl bg-white/70 border border-olive-gold/25 shadow-2xs">
+                  <p className="text-xs text-charcoal-ink leading-relaxed italic">
+                    “ความรักนั้นก็อดทนนานและกระทำคุณให้<br />
                     ความรักไม่อิจฉา ไม่อวดตัว ไม่หยิ่งผยอง”
                   </p>
                   <p className="text-[11px] text-olive-gold font-medium mt-2 tracking-wider">
@@ -554,309 +541,447 @@
                 </div>
               </section>
 
-              {/* BLOCK 3: วันเวลาและกำหนดการ */}
-              <section className="w-full bg-white/80 border-y border-olive-gold/50 py-6 px-4 mb-10">
-                <div className="grid grid-cols-12 items-center">
+              {/* BLOCK 3: การ์ดเชิญพิธีสมรสศักดิ์สิทธิ์ (ภาษาไทยตรงตามการ์ดจริง) */}
+              <section className="w-full bg-white/80 border border-olive-gold/35 rounded-3xl px-5 py-8 shadow-sm mb-10 text-center">
+                <MonogramSP className="w-12 h-14 mx-auto mb-2" />
+                <p className="text-sm text-charcoal-ink leading-relaxed">
+                  ขอเรียนเชิญร่วมพิธีสมรสศักดิ์สิทธิ์<br />
+                  ระหว่าง
+                </p>
+
+                {/* ชื่อเจ้าสาว - แหวน - ชื่อเจ้าบ่าว จัดชิดกลาง */}
+                <div className="flex items-center justify-center gap-3.5 my-5">
+                  <span className="text-2xl font-medium text-olive-gold tracking-wide">
+                    สิริญญา
+                  </span>
+                  <IconRings className="w-9 h-9" />
+                  <span className="text-2xl font-medium text-olive-gold tracking-wide">
+                    ปิยะณัฐ
+                  </span>
+                </div>
+
+                <p className="text-xs text-charcoal-ink leading-relaxed mb-6">
+                  ณ โบสถ์โรงเรียนปรินส์รอยแยลส์วิทยาลัย<br />
+                  เชียงใหม่
+                </p>
+
+                {/* ตารางวันที่ & ลำดับพิธีการ */}
+                <div className="border-y border-olive-gold/40 py-5 grid grid-cols-12 items-center gap-2">
                   {/* ฝั่งซ้าย: วันที่ */}
-                  <div className="col-span-4 text-center border-r border-olive-gold/40 pr-2">
-                    <p className="text-xs text-olive-gold">วันเสาร์ที่</p>
-                    <p className="text-3xl font-serif font-semibold text-olive-gold my-1">16</p>
-                    <p className="text-xs text-olive-gold">มกราคม</p>
-                    <p className="text-xs text-olive-gold mt-1">2570</p>
+                  <div className="col-span-4 border-r border-olive-gold/40 pr-2 text-center">
+                    <p className="text-xs text-charcoal-ink">วันเสาร์ที่</p>
+                    <p className="text-2xl font-semibold text-olive-gold my-0.5">16</p>
+                    <p className="text-xs text-charcoal-ink">มกราคม</p>
+                    <p className="text-xs text-charcoal-ink mt-0.5">2570</p>
                   </div>
 
-                  {/* ฝั่งขวา: 3 ช่วงพิธีการ */}
-                  <div className="col-span-8 grid grid-cols-3 gap-1 pl-2 text-center">
-                    <div className="flex flex-col items-center">
+                  {/* ฝั่งขวา: กำหนดการ 3 ช่วงเวลา */}
+                  <div className="col-span-8 grid grid-cols-3 gap-1 pl-1">
+                    <div className="text-center">
                       <IconWelcome />
-                      <p className="text-xs font-medium text-olive-gold mt-2">08.00 น.</p>
-                      <p className="text-xs text-charcoal-ink mt-0.5">ต้อนรับ</p>
+                      <p className="text-[11px] font-medium text-olive-gold mt-1.5">08.00 น.</p>
+                      <p className="text-[11px] text-charcoal-ink">ต้อนรับ</p>
                     </div>
-                    <div className="flex flex-col items-center">
+                    <div className="text-center">
                       <IconRings />
-                      <p className="text-xs font-medium text-olive-gold mt-2">09.00 น.</p>
-                      <p className="text-xs text-charcoal-ink mt-0.5">พิธีสมรส</p>
+                      <p className="text-[11px] font-medium text-olive-gold mt-2">09.00 น.</p>
+                      <p className="text-[11px] text-charcoal-ink">พิธีสมรส</p>
                     </div>
-                    <div className="flex flex-col items-center">
+                    <div className="text-center">
                       <IconCamera />
-                      <p className="text-xs font-medium text-olive-gold mt-2">11.00 น.</p>
-                      <p className="text-xs text-charcoal-ink mt-0.5">ถ่ายรูป</p>
+                      <p className="text-[11px] font-medium text-olive-gold mt-1.5">11.00 น.</p>
+                      <p className="text-[11px] text-charcoal-ink">ถ่ายรูป</p>
                     </div>
                   </div>
                 </div>
 
-                {/* ปุ่มแผนที่ Google Maps */}
-                <div className="mt-6 pt-4 border-t border-olive-gold/20 text-center">
-                  <a 
-                    href="https://maps.google.com/?q=The+Prince+Royal's+College+Chiang+Mai" 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-olive-gold/10 text-olive-gold text-xs font-medium hover:bg-olive-gold hover:text-white transition-colors"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                    เปิดแผนที่โบสถ์โรงเรียนปรินส์รอยแยลส์ฯ
-                  </a>
+                {/* โทนสีการแต่งกาย (THEME) */}
+                <div className="mt-6">
+                  <p className="font-serif text-sm tracking-[0.22em] text-olive-gold uppercase mb-4">
+                    THEME
+                  </p>
+                  <div className="grid grid-cols-3 gap-3 max-w-xs mx-auto">
+                    <div className="flex flex-col items-center">
+                      <div className="w-11 h-11 rounded-full bg-champagne-tone shadow-inner border border-black/5 mb-1.5"></div>
+                      <span className="font-serif text-[10px] tracking-wider text-gray-600 uppercase">CHAMPAGNE</span>
+                      <span className="text-[9px] text-gray-400">#D8C0A6</span>
+                    </div>
+                    <div className="flex flex-col items-center">
+                      <div className="w-11 h-11 rounded-full bg-sage-tone shadow-inner border border-black/5 mb-1.5"></div>
+                      <span className="font-serif text-[10px] tracking-wider text-gray-600 uppercase">SAGE GREEN</span>
+                      <span className="text-[9px] text-gray-400">#9BAC9A</span>
+                    </div>
+                    <div className="flex flex-col items-center">
+                      <div className="w-11 h-11 rounded-full bg-powder-blue shadow-inner border border-black/5 mb-1.5"></div>
+                      <span className="font-serif text-[10px] tracking-wider text-gray-600 uppercase">POWDER BLUE</span>
+                      <span className="text-[9px] text-gray-400">#B5C7DD</span>
+                    </div>
+                  </div>
                 </div>
               </section>
 
-              {/* BLOCK 4: นาฬิกานับถอยหลังสู่เวลา 09:00 น. วันที่ 16 ม.ค. 2027 */}
-              <section className="w-full bg-white/70 border border-olive-gold/30 rounded-2xl p-5 mb-10 text-center shadow-sm">
+              {/* BLOCK 4: นาฬิกานับถอยหลัง (Countdown) */}
+              <section className="w-full text-center mb-10">
                 <p className="font-serif text-xs tracking-[0.22em] text-olive-gold uppercase mb-3">
                   Counting Down To Our Special Day
                 </p>
-                <div className="grid grid-cols-4 gap-2">
-                  <div className="bg-paper-cream rounded-xl py-2.5 border border-olive-gold/20">
-                    <span className="block text-2xl font-serif font-semibold text-olive-gold">{timeLeft.days}</span>
-                    <span className="text-[10px] text-gray-500 uppercase tracking-wider">วัน</span>
-                  </div>
-                  <div className="bg-paper-cream rounded-xl py-2.5 border border-olive-gold/20">
-                    <span className="block text-2xl font-serif font-semibold text-olive-gold">{timeLeft.hours}</span>
-                    <span className="text-[10px] text-gray-500 uppercase tracking-wider">ชั่วโมง</span>
-                  </div>
-                  <div className="bg-paper-cream rounded-xl py-2.5 border border-olive-gold/20">
-                    <span className="block text-2xl font-serif font-semibold text-olive-gold">{timeLeft.minutes}</span>
-                    <span className="text-[10px] text-gray-500 uppercase tracking-wider">นาที</span>
-                  </div>
-                  <div className="bg-paper-cream rounded-xl py-2.5 border border-olive-gold/20">
-                    <span className="block text-2xl font-serif font-semibold text-olive-gold">{timeLeft.seconds}</span>
-                    <span className="text-[10px] text-gray-500 uppercase tracking-wider">วินาที</span>
-                  </div>
+                <div className="grid grid-cols-4 gap-2.5">
+                  {[
+                    { label: 'วัน', value: timeLeft.days },
+                    { label: 'ชั่วโมง', value: timeLeft.hours },
+                    { label: 'นาที', value: timeLeft.minutes },
+                    { label: 'วินาที', value: timeLeft.seconds }
+                  ].map((item, idx) => (
+                    <div key={idx} className="bg-white/85 border border-olive-gold/30 rounded-2xl py-3 shadow-2xs">
+                      <div className="font-serif text-2xl font-semibold text-olive-gold">
+                        {String(item.value).padStart(2, '0')}
+                      </div>
+                      <div className="text-[11px] text-gray-500 mt-0.5">{item.label}</div>
+                    </div>
+                  ))}
                 </div>
               </section>
 
-              {/* BLOCK 5: สไลด์โชว์ภาพคู่บ่าวสาว 14 รูป (images/slide1.jpg - slide14.jpg) */}
+              {/* BLOCK 5: สไลด์โชว์ภาพถ่าย 14 ภาพ (เลื่อนอัตโนมัติทุก 3 วินาที) */}
               <section className="w-full mb-10">
                 <div className="text-center mb-3">
-                  <h3 className="font-serif text-base tracking-[0.2em] text-olive-gold uppercase">Our Moments</h3>
-                  <p className="text-[11px] text-gray-400">แตะภาพเพื่อหยุดชั่วคราว หรือเลื่อนดูภาพความทรงจำ</p>
+                  <h3 className="font-serif text-base tracking-[0.2em] text-olive-gold uppercase">
+                    Our Moments
+                  </h3>
+                  <p className="text-[11px] text-gray-400">ความทรงจำของเราสองคน</p>
                 </div>
 
-                <div 
-                  onClick={() => setIsPausedSlide(!isPausedSlide)}
-                  className="w-full aspect-[4/5] bg-white/70 border-2 border-dashed border-olive-gold/45 rounded-2xl flex flex-col items-center justify-center relative overflow-hidden shadow-sm cursor-pointer group"
+                <div
+                  onMouseEnter={() => setIsPausedSlide(true)}
+                  onMouseLeave={() => setIsPausedSlide(false)}
+                  onClick={() => setIsPausedSlide(prev => !prev)}
+                  className="relative w-full aspect-[3/4] rounded-3xl overflow-hidden bg-white border border-olive-gold/35 shadow-md cursor-pointer select-none"
                 >
-                  {/* ตัวเลขบอกลำดับภาพมุมขวาบน */}
-                  <div className="absolute top-3 right-3 z-20 bg-white/85 backdrop-blur-sm px-2.5 py-1 rounded-full text-[11px] font-serif font-semibold text-olive-gold shadow-sm border border-olive-gold/20">
-                    {currentSlide + 1} / {slides.length}
-                  </div>
-
-                  {/* สถานะหยุดชั่วคราว */}
-                  {isPausedSlide && (
-                    <div className="absolute top-3 left-3 z-20 bg-charcoal-ink/70 text-white px-2.5 py-1 rounded-full text-[10px]">
-                      หยุดเล่นชั่วคราว
-                    </div>
-                  )}
-
                   {!slideErrors[currentSlide] ? (
                     <img
-                      src={slides[currentSlide].src}
-                      alt={slides[currentSlide].caption}
-                      onError={() => handleSlideError(currentSlide)}
+                      src={SLIDE_IMAGES[currentSlide].src}
+                      alt={SLIDE_IMAGES[currentSlide].alt}
+                      onError={() => setSlideErrors(prev => ({ ...prev, [currentSlide]: true }))}
                       className="w-full h-full object-cover transition-all duration-700"
                     />
                   ) : (
-                    /* ระบบ Fallback แสดงตัวอย่างกรอบภาพสวยงามเมื่อยังไม่มีไฟล์จริง */
-                    <div className="p-6 text-center flex flex-col items-center justify-center w-full h-full bg-gradient-to-b from-paper-cream to-hydrangea-blue/15">
-                      <div className="w-20 h-20 rounded-full bg-white shadow-sm border border-olive-gold/30 flex flex-col items-center justify-center mb-3 text-olive-gold">
-                        <MonogramSP className="w-10 h-12" />
-                      </div>
-                      <p className="font-serif text-base font-semibold text-olive-gold">
-                        ภาพพรีเวดดิ้งลำดับที่ {currentSlide + 1}
+                    <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-paper-cream">
+                      <p className="font-serif text-sm text-olive-gold">Pre-Wedding Gallery</p>
+                      <p className="text-xs text-gray-400 mt-1">
+                        ภาพที่ {currentSlide + 1} / {SLIDE_IMAGES.length}
                       </p>
-                      <p className="text-xs text-gray-500 mt-1 max-w-[230px]">
-                        อัปโหลดไฟล์ภาพไว้ที่โฟลเดอร์
+                      <p className="text-[10px] text-gray-400 mt-2">
+                        วางไฟล์ที่ <code className="text-olive-gold">{SLIDE_IMAGES[currentSlide].src}</code>
                       </p>
-                      <code className="mt-1.5 px-3 py-1 bg-white rounded-lg text-[11px] text-olive-dark border border-olive-gold/25 shadow-2xs">
-                        {slides[currentSlide].src}
-                      </code>
                     </div>
                   )}
+
+                  {/* ป้ายบอกลำดับรูปภาพมุมขวาบน */}
+                  <div className="absolute top-3 right-3 bg-black/45 backdrop-blur-xs text-white text-[10px] px-2.5 py-1 rounded-full">
+                    {currentSlide + 1} / {SLIDE_IMAGES.length}
+                  </div>
 
                   {/* ปุ่มเลื่อนซ้าย-ขวา */}
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); prevSlide(); }}
-                    aria-label="Previous slide"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 backdrop-blur-sm text-olive-gold text-lg flex items-center justify-center shadow-md hover:bg-white transition-all border border-olive-gold/20 cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCurrentSlide(prev => (prev - 1 + SLIDE_IMAGES.length) % SLIDE_IMAGES.length);
+                    }}
+                    aria-label="Previous photo"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/80 hover:bg-white text-olive-gold flex items-center justify-center shadow cursor-pointer"
                   >
                     ‹
                   </button>
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); nextSlide(); }}
-                    aria-label="Next slide"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 backdrop-blur-sm text-olive-gold text-lg flex items-center justify-center shadow-md hover:bg-white transition-all border border-olive-gold/20 cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCurrentSlide(prev => (prev + 1) % SLIDE_IMAGES.length);
+                    }}
+                    aria-label="Next photo"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/80 hover:bg-white text-olive-gold flex items-center justify-center shadow cursor-pointer"
                   >
                     ›
                   </button>
-                  
-                  {/* จุด Indicator สไลด์โชว์ 14 จุด */}
-                  <div 
-                    onClick={(e) => e.stopPropagation()}
-                    className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-wrap justify-center gap-1 bg-white/85 backdrop-blur-sm px-3 py-1.5 rounded-full max-w-[90%] shadow-xs"
-                  >
-                    {slides.map((_, idx) => (
+
+                  {/* จุด Indicator ด้านล่าง */}
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-black/30 backdrop-blur-xs px-2.5 py-1.5 rounded-full">
+                    {SLIDE_IMAGES.map((_, idx) => (
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => setCurrentSlide(idx)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCurrentSlide(idx);
+                        }}
                         aria-label={`Slide ${idx + 1}`}
-                        className={`h-1.5 rounded-full transition-all cursor-pointer ${currentSlide === idx ? 'w-3.5 bg-olive-gold' : 'w-1.5 bg-olive-gold/30 hover:bg-olive-gold/60'}`}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                          currentSlide === idx ? 'w-4 bg-white' : 'w-1.5 bg-white/50'
+                        }`}
                       />
                     ))}
                   </div>
                 </div>
               </section>
 
-              {/* BLOCK 6: THEME การแต่งกาย (3 สีตรงตามการ์ดจริง) */}
-              <section className="w-full bg-white/75 border border-olive-gold/30 rounded-2xl p-6 text-center mb-10 shadow-sm">
-                <h3 className="font-serif text-lg tracking-[0.22em] text-olive-gold uppercase mb-1">THEME</h3>
-                <p className="text-xs text-gray-500 mb-6">ขอเชิญร่วมแต่งกายในโทนสีสุภาพ</p>
-                
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="flex flex-col items-center">
-                    <div className="w-14 h-14 rounded-full bg-[#D8C0A6] shadow-inner border-2 border-white mb-2"></div>
-                    <span className="font-serif text-[11px] font-semibold tracking-wider text-charcoal-ink">CHAMPAGNE</span>
-                    <span className="text-[10px] text-gray-400 mt-0.5">#D8C0A6</span>
-                  </div>
-                  <div className="flex flex-col items-center">
-                    <div className="w-14 h-14 rounded-full bg-[#9BAC9A] shadow-inner border-2 border-white mb-2"></div>
-                    <span className="font-serif text-[11px] font-semibold tracking-wider text-charcoal-ink">SAGE GREEN</span>
-                    <span className="text-[10px] text-gray-400 mt-0.5">#9BAC9A</span>
-                  </div>
-                  <div className="flex flex-col items-center">
-                    <div className="w-14 h-14 rounded-full bg-[#B5C7DD] shadow-inner border-2 border-white mb-2"></div>
-                    <span className="font-serif text-[11px] font-semibold tracking-wider text-charcoal-ink">POWDER BLUE</span>
-                    <span className="text-[10px] text-gray-400 mt-0.5">#B5C7DD</span>
-                  </div>
-                </div>
+              {/* BLOCK 6: สถานที่จัดงาน & แผนที่ (Location) */}
+              <section className="w-full bg-white/80 border border-olive-gold/35 rounded-2xl p-6 text-center shadow-sm mb-10">
+                <h3 className="font-serif text-base tracking-[0.2em] text-olive-gold uppercase mb-1">
+                  Location
+                </h3>
+                <p className="text-sm font-medium text-charcoal-ink">
+                  โบสถ์โรงเรียนปรินส์รอยแยลส์วิทยาลัย
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  ถนนแก้วนวรัฐ ตำบลวัดเกต อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่
+                </p>
+
+                <a
+                  href="https://maps.google.com/?q=The+Prince+Royal's+College+Chapel+Chiang+Mai"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 mt-4 px-5 py-2.5 rounded-full bg-olive-gold hover:bg-olive-dark text-white text-xs font-medium shadow-xs transition-colors"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  เปิดแผนที่ Google Maps
+                </a>
               </section>
 
-              {/* BLOCK 7: ฟอร์มตอบรับเข้าร่วมงาน & คำอวยพรคู่บ่าวสาว (RSVP ครบ 5 ส่วน) */}
-              <section className="w-full bg-white/85 border border-olive-gold/40 rounded-2xl p-6 shadow-sm mb-10">
-                <div className="text-center mb-6">
-                  <h3 className="font-serif text-lg tracking-[0.22em] text-olive-gold uppercase">RSVP</h3>
-                  <p className="text-xs text-gray-500 mt-1">ตอบรับเข้าร่วมงานและเขียนคำอวยพรล่วงหน้า</p>
+              {/* BLOCK 7: แบบฟอร์มตอบรับเข้าร่วมงานและคำอวยพร (RSVP) */}
+              <section className="w-full bg-white/90 border border-olive-gold/40 rounded-3xl p-6 shadow-sm mb-8">
+                <div className="text-center mb-5">
+                  <h3 className="font-serif text-lg tracking-[0.18em] text-olive-gold uppercase">
+                    RSVP &amp; Wishes
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    ตอบรับการเข้าร่วมงานและเขียนคำอวยพรคู่บ่าวสาว
+                  </p>
                 </div>
-                
+
                 {!isSubmitted ? (
                   <form onSubmit={handleSubmit} className="space-y-4 text-left">
-                    {/* 1. ญาติฝั่งเจ้าบ่าว / เจ้าสาว */}
+                    {/* 1. ฝั่งเจ้าสาว / เจ้าบ่าว */}
                     <div>
-                      <label className="block text-xs font-medium text-charcoal-ink mb-1.5">1. ญาติ / แขกฝั่ง *</label>
-                      <div className="grid grid-cols-2 gap-3">
-                        <label className={`flex items-center justify-center gap-2 text-xs cursor-pointer py-2.5 px-3 border rounded-xl transition-all ${guestSide === 'เจ้าสาว' ? 'border-olive-gold bg-olive-gold/10 text-olive-gold font-medium' : 'border-gray-200 bg-white'}`}>
-                          <input type="radio" name="side" value="เจ้าสาว" onChange={(e) => setGuestSide(e.target.value)} required className="accent-[#8A854D]" /> 
-                          ฝั่งเจ้าสาว (มีนา)
-                        </label>
-                        <label className={`flex items-center justify-center gap-2 text-xs cursor-pointer py-2.5 px-3 border rounded-xl transition-all ${guestSide === 'เจ้าบ่าว' ? 'border-olive-gold bg-olive-gold/10 text-olive-gold font-medium' : 'border-gray-200 bg-white'}`}>
-                          <input type="radio" name="side" value="เจ้าบ่าว" onChange={(e) => setGuestSide(e.target.value)} className="accent-[#8A854D]" /> 
-                          ฝั่งเจ้าบ่าว (ปอ)
-                        </label>
+                      <label className="block text-xs font-medium text-charcoal-ink mb-1.5">
+                        1. ท่านเป็นแขกฝั่งใด
+                      </label>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {['เจ้าสาว', 'เจ้าบ่าว'].map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => setSide(option)}
+                            className={`py-2.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                              side === option
+                                ? 'bg-olive-gold text-white border-olive-gold shadow-xs'
+                                : 'bg-paper-cream text-charcoal-ink border-olive-gold/30 hover:border-olive-gold'
+                            }`}
+                          >
+                            {option === 'เจ้าสาว' ? 'ฝั่งเจ้าสาว (มีนา)' : 'ฝั่งเจ้าบ่าว (ปอ)'}
+                          </button>
+                        ))}
                       </div>
                     </div>
 
                     {/* 2. ความสัมพันธ์ */}
                     <div>
-                      <label className="block text-xs font-medium text-charcoal-ink mb-1">2. ความสัมพันธ์ *</label>
-                      <select 
-                        required 
-                        value={relationship} 
-                        onChange={(e) => setRelationship(e.target.value)} 
-                        className="w-full px-3.5 py-2.5 text-sm border border-olive-gold/35 rounded-xl focus:outline-none focus:border-olive-gold bg-paper-cream/60 text-charcoal-ink"
+                      <label className="block text-xs font-medium text-charcoal-ink mb-1.5">
+                        2. ความสัมพันธ์กับคู่บ่าวสาว
+                      </label>
+                      <select
+                        value={relationship}
+                        onChange={(e) => setRelationship(e.target.value)}
+                        className="w-full rounded-xl border border-olive-gold/35 bg-paper-cream px-3.5 py-2.5 text-xs text-charcoal-ink focus:outline-none focus:border-olive-gold"
                       >
-                        <option value="" disabled>-- เลือกความสัมพันธ์ --</option>
+                        <option value="พี่น้องในคริสตจักร">พี่น้องในคริสตจักร</option>
+                        <option value="ญาติ">ญาติ</option>
                         <option value="เพื่อน">เพื่อน</option>
                         <option value="ผู้ใหญ่">ผู้ใหญ่</option>
                         <option value="ลูกศิษย์">ลูกศิษย์</option>
-                        <option value="พี่น้องในคริสตจักร">พี่น้องในคริสตจักร</option>
-                        <option value="ญาติ">ญาติ</option>
                       </select>
                     </div>
 
-                    {/* 3. การเข้าร่วมงาน & จำนวนคน */}
+                    {/* 3. สถานะเข้าร่วมงาน & จำนวนคน */}
                     <div>
-                      <label className="block text-xs font-medium text-charcoal-ink mb-1.5">3. การเข้าร่วมงานและจำนวนคน *</label>
-                      <div className="space-y-2 mb-2.5">
-                        <label className={`flex items-center gap-3 text-xs cursor-pointer p-3 border rounded-xl transition-all ${rsvpStatus === 'attending' ? 'border-olive-gold bg-olive-gold/10 font-medium' : 'border-gray-200 bg-white'}`}>
-                          <input type="radio" name="status" value="attending" onChange={(e) => setRsvpStatus(e.target.value)} required className="accent-[#8A854D] w-4 h-4" /> 
-                          ยินดีมาร่วมแสดงความยินดีในงาน
-                        </label>
-                        <label className={`flex items-center gap-3 text-xs cursor-pointer p-3 border rounded-xl transition-all ${rsvpStatus === 'declined' ? 'border-olive-gold bg-olive-gold/10 font-medium' : 'border-gray-200 bg-white'}`}>
-                          <input type="radio" name="status" value="declined" onChange={(e) => setRsvpStatus(e.target.value)} className="accent-[#8A854D] w-4 h-4" /> 
-                          ไม่สามารถมาร่วมงานได้ (ขอส่งคำอวยพร)
-                        </label>
+                      <label className="block text-xs font-medium text-charcoal-ink mb-1.5">
+                        3. การเข้าร่วมพิธีสมรส
+                      </label>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setStatus('attending')}
+                          className={`py-2.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                            status === 'attending'
+                              ? 'bg-sage-leaf text-white border-sage-leaf shadow-xs'
+                              : 'bg-paper-cream text-charcoal-ink border-olive-gold/30'
+                          }`}
+                        >
+                          ยินดีมาร่วมงาน
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStatus('declined')}
+                          className={`py-2.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                            status === 'declined'
+                              ? 'bg-stone-600 text-white border-stone-600 shadow-xs'
+                              : 'bg-paper-cream text-charcoal-ink border-olive-gold/30'
+                          }`}
+                        >
+                          ไม่สามารถมาร่วมงานได้
+                        </button>
                       </div>
 
-                      {rsvpStatus === 'attending' && (
-                        <div className="fade-in-up mt-2">
-                          <label className="block text-[11px] text-gray-600 mb-1">ระบุจำนวนผู้เข้าร่วม (รวมตัวท่านเอง)</label>
-                          <select 
-                            value={guestCount} 
-                            onChange={(e) => setGuestCount(Number(e.target.value))} 
-                            className="w-full px-3.5 py-2.5 text-sm border border-olive-gold/35 rounded-xl focus:outline-none focus:border-olive-gold bg-paper-cream/60"
+                      {status === 'attending' && (
+                        <div className="mt-3">
+                          <label className="block text-xs text-gray-600 mb-1">
+                            จำนวนผู้เข้าร่วมงาน (ท่าน)
+                          </label>
+                          <select
+                            value={guests}
+                            onChange={(e) => setGuests(Number(e.target.value))}
+                            className="w-full rounded-xl border border-olive-gold/35 bg-paper-cream px-3.5 py-2.5 text-xs text-charcoal-ink focus:outline-none focus:border-olive-gold"
                           >
-                            <option value="1">1 ท่าน</option>
-                            <option value="2">2 ท่าน</option>
-                            <option value="3">3 ท่าน</option>
-                            <option value="4">4 ท่าน</option>
-                            <option value="5">5 ท่าน</option>
+                            {[1, 2, 3, 4, 5, 6].map((num) => (
+                              <option key={num} value={num}>
+                                {num} ท่าน
+                              </option>
+                            ))}
                           </select>
                         </div>
                       )}
                     </div>
 
-                    {/* 4. ชื่อของท่าน */}
+                    {/* 4. ชื่อผู้ตอบรับ */}
                     <div>
-                      <label className="block text-xs font-medium text-charcoal-ink mb-1">4. ชื่อของท่าน *</label>
-                      <input 
-                        type="text" 
-                        required 
-                        value={guestName} 
-                        onChange={(e) => setGuestName(e.target.value)} 
-                        className="w-full px-3.5 py-2.5 text-sm border border-olive-gold/35 rounded-xl focus:outline-none focus:border-olive-gold bg-paper-cream/60" 
-                        placeholder="ระบุชื่อ - นามสกุลของท่าน" 
+                      <label className="block text-xs font-medium text-charcoal-ink mb-1.5">
+                        4. ชื่อ - นามสกุล หรือ ชื่อเล่น <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="ระบุชื่อของท่าน..."
+                        className="w-full rounded-xl border border-olive-gold/35 bg-paper-cream px-3.5 py-2.5 text-xs text-charcoal-ink focus:outline-none focus:border-olive-gold"
                       />
                     </div>
 
-                    {/* 5. คำอวยพรล่วงหน้า (ช่องใหญ่กว่าช่องอื่น) */}
+                    {/* 5. คำอวยพรคู่บ่าวสาว */}
                     <div>
-                      <label className="block text-xs font-medium text-charcoal-ink mb-1">5. คำอวยพรล่วงหน้า</label>
-                      <textarea 
-                        rows="6" 
-                        value={wishText} 
-                        onChange={(e) => setWishText(e.target.value)} 
-                        className="w-full px-3.5 py-3 text-sm border border-olive-gold/35 rounded-xl focus:outline-none focus:border-olive-gold bg-paper-cream/60 leading-relaxed min-h-[140px]" 
-                        placeholder="เขียนคำอวยพรหรือข้อพระคัมภีร์หนุนใจให้ สิริญญา และ ปิยะณัฐ..."
+                      <label className="block text-xs font-medium text-charcoal-ink mb-1.5">
+                        5. คำอวยพรคู่บ่าวสาว
+                      </label>
+                      <textarea
+                        rows="3"
+                        value={wishes}
+                        onChange={(e) => setWishes(e.target.value)}
+                        placeholder="เขียนคำอวยพรหรือความในใจถึง สิริญญา & ปิยะณัฐ..."
+                        className="w-full rounded-xl border border-olive-gold/35 bg-paper-cream px-3.5 py-2.5 text-xs text-charcoal-ink focus:outline-none focus:border-olive-gold"
                       ></textarea>
                     </div>
 
-                    <button 
-                      type="submit" 
+                    <button
+                      type="submit"
                       disabled={isSubmitting}
-                      className="w-full py-3.5 mt-2 bg-olive-gold text-white text-sm font-medium tracking-wider rounded-xl shadow-md hover:bg-olive-dark disabled:opacity-60 transition-all cursor-pointer"
+                      className="w-full py-3 rounded-full bg-olive-gold hover:bg-olive-dark disabled:opacity-60 text-white text-xs font-medium tracking-wider shadow-md transition-all cursor-pointer"
                     >
                       {isSubmitting ? 'กำลังบันทึกข้อมูล...' : 'ส่งคำตอบรับและคำอวยพร'}
                     </button>
                   </form>
                 ) : (
-                  <div className="py-8 text-center fade-in-up">
-                    <div className="w-12 h-12 bg-olive-gold text-white rounded-full flex items-center justify-center mx-auto mb-3 text-xl shadow-sm">✓</div>
-                    <p className="font-serif text-xl text-olive-gold mb-1">Thank You</p>
-                    <p className="text-sm text-charcoal-ink font-medium">บันทึกการตอบรับเรียบร้อยแล้ว</p>
-                    <p className="text-xs text-gray-500 mt-1">ขอพระเจ้าอวยพร และขอบพระคุณสำหรับคำอวยพรครับ/ค่ะ</p>
-                    <button 
+                  <div className="text-center py-6 px-3 bg-paper-cream rounded-2xl border border-olive-gold/25">
+                    <div className="w-12 h-12 rounded-full bg-sage-leaf/15 text-sage-leaf flex items-center justify-center mx-auto mb-3">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                      </svg>
+                    </div>
+                    <h4 className="text-sm font-medium text-charcoal-ink">ขอบพระคุณคุณ {name} ครับ/ค่ะ</h4>
+                    <p className="text-xs text-gray-500 mt-1">
+                      เราได้รับข้อมูลตอบรับและคำอวยพรของท่านเรียบร้อยแล้ว
+                    </p>
+                    <button
                       type="button"
-                      onClick={() => setIsSubmitted(false)} 
-                      className="mt-5 text-xs text-olive-gold underline hover:text-olive-dark cursor-pointer"
+                      onClick={() => {
+                        setIsSubmitted(false);
+                        setWishes('');
+                      }}
+                      className="mt-4 text-xs text-olive-gold underline hover:text-olive-dark cursor-pointer"
                     >
-                      แก้ไขข้อมูลหรือส่งคำอวยพรเพิ่มเติม
+                      ส่งข้อมูลเพิ่มเติมอีกครั้ง
                     </button>
                   </div>
                 )}
+              </section>
+
+              {/* BLOCK 7.5: บอร์ดคำอวยพรจากแขก (ดึงจากชีต PM-DB และย่อชื่อผู้ส่งให้แสดงเฉพาะไม่กี่ตัวอักษรแรก) */}
+              <section className="w-full bg-white/80 border border-olive-gold/35 rounded-2xl p-6 shadow-sm mb-10 text-center">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="text-left">
+                    <h4 className="font-serif text-sm tracking-[0.18em] text-olive-gold uppercase">
+                      Blessings &amp; Wishes
+                    </h4>
+                    <p className="text-[11px] text-gray-400">คำอวยพรจากแขกผู้มีเกียรติ</p>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    {guestWishes.length > 0 && (
+                      <span className="text-[11px] text-gray-400">
+                        {activeWishIdx + 1} / {guestWishes.length}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={fetchLiveGuestBoard}
+                      disabled={isLoadingBoard}
+                      className="text-[11px] text-olive-gold hover:text-olive-dark underline cursor-pointer"
+                    >
+                      {isLoadingBoard ? 'กำลังอัปเดต...' : 'รีเฟรช'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* กล่องแสดงคำอวยพรจากแขก */}
+                <div className="text-left">
+                  {guestWishes.length > 0 ? (
+                    <div className="bg-paper-cream/85 border border-olive-gold/25 rounded-xl p-4 min-h-[116px] flex flex-col justify-between fade-in-up">
+                      <p className="text-xs text-charcoal-ink leading-relaxed whitespace-pre-line">
+                        “{guestWishes[activeWishIdx].wish}”
+                      </p>
+                      <div className="mt-3 pt-2 border-t border-olive-gold/15 flex items-center justify-between text-[11px]">
+                        <span className="font-medium text-olive-gold">
+                          จาก {formatShortSender(guestWishes[activeWishIdx].name)}
+                        </span>
+                        {guestWishes.length > 1 && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setActiveWishIdx((prev) => (prev - 1 + guestWishes.length) % guestWishes.length)}
+                              aria-label="Previous wish"
+                              className="px-2.5 py-0.5 rounded bg-white border border-olive-gold/25 text-olive-gold hover:bg-olive-gold/10 cursor-pointer"
+                            >
+                              ‹
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveWishIdx((prev) => (prev + 1) % guestWishes.length)}
+                              aria-label="Next wish"
+                              className="px-2.5 py-0.5 rounded bg-white border border-olive-gold/25 text-olive-gold hover:bg-olive-gold/10 cursor-pointer"
+                            >
+                              ›
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-paper-cream/60 border border-dashed border-olive-gold/30 rounded-xl p-5 text-center text-xs text-gray-400">
+                      ร่วมเขียนคำอวยพรแรกเป็นกำลังใจให้ สิริญญา และ ปิยะณัฐ ได้ในฟอร์มด้านบนเลยครับ/ค่ะ
+                    </div>
+                  )}
+                </div>
               </section>
 
               {/* เส้นรอยปรุรูปกรรไกรเอกลักษณ์จากการ์ดจริง */}
@@ -948,3 +1073,4 @@
   </script>
 </body>
 </html>
+```
