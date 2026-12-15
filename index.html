@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Version V2.2.2 -->
+  <!-- Version V2.2.3 -->
   <title>Sirinya &amp; Piyanat Wedding Online Card</title>
   
   <!-- นำเข้าฟอนต์ภาษาไทยและอังกฤษสไตล์คลาสสิกและอบอุ่น -->
@@ -69,6 +69,19 @@
       0% { box-shadow: 0 0 0 0 rgba(138, 133, 77, 0.45); }
       70% { box-shadow: 0 0 0 14px rgba(138, 133, 77, 0); }
       100% { box-shadow: 0 0 0 0 rgba(138, 133, 77, 0); }
+    }
+
+    /* สไตล์แถบเลื่อนแบบมินิมอลสำหรับบอร์ดคำอวยพร */
+    .wishes-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .wishes-scroll::-webkit-scrollbar-track {
+      background: rgba(138, 133, 77, 0.06);
+      border-radius: 999px;
+    }
+    .wishes-scroll::-webkit-scrollbar-thumb {
+      background: rgba(138, 133, 77, 0.35);
+      border-radius: 999px;
     }
   </style>
 </head>
@@ -191,9 +204,11 @@
 
       // สถานะคำอวยพรจากแขก (ดึงจากชีต "PM-DB")
       const [guestWishes, setGuestWishes] = useState([]);
-      const [activeWishIdx, setActiveWishIdx] = useState(0);
       const [isLoadingBoard, setIsLoadingBoard] = useState(false);
       const [boardError, setBoardError] = useState(false);
+      const [isWishScrollPaused, setIsWishScrollPaused] = useState(false);
+      const wishesContainerRef = useRef(null);
+      const resumeScrollTimerRef = useRef(null);
 
       // ย่อชื่อผู้ส่งคำอวยพรให้แสดงเฉพาะไม่กี่ตัวอักษรแรก
       const formatShortSender = (rawName) => {
@@ -202,6 +217,17 @@
         const chars = Array.from(clean);
         if (chars.length <= 4) return clean;
         return chars.slice(0, 4).join('') + '...';
+      };
+
+      // หยุดการไหลอัตโนมัติชั่วคราวเมื่อผู้ใช้เลื่อนหรือแตะอ่านเอง
+      const pauseAutoScrollTemporarily = () => {
+        setIsWishScrollPaused(true);
+        if (resumeScrollTimerRef.current) {
+          clearTimeout(resumeScrollTimerRef.current);
+        }
+        resumeScrollTimerRef.current = setTimeout(() => {
+          setIsWishScrollPaused(false);
+        }, 2800);
       };
 
       // ฟังก์ชันดึงคำอวยพรจากแขก (รองรับทั้ง Fetch และ JSONP ทะลุข้อจำกัด CORS/Iframe)
@@ -213,7 +239,9 @@
         const applyData = (data) => {
           const list = Array.isArray(data) ? data : (Array.isArray(data?.wishes) ? data.wishes : []);
           setGuestWishes(list);
-          setActiveWishIdx(0);
+          if (wishesContainerRef.current) {
+            wishesContainerRef.current.scrollTop = 0;
+          }
           setBoardError(false);
           setIsLoadingBoard(false);
         };
@@ -263,7 +291,43 @@
       // โหลดคำอวยพรเมื่อเปิดหน้าเว็บ
       useEffect(() => {
         fetchLiveGuestBoard();
+        return () => {
+          if (resumeScrollTimerRef.current) clearTimeout(resumeScrollTimerRef.current);
+        };
       }, []);
+
+      // ระบบเลื่อนคำอวยพรขึ้นช้าๆ อย่างต่อเนื่อง (Auto Smooth Scroll)
+      useEffect(() => {
+        if (guestWishes.length === 0 || isWishScrollPaused) return;
+        let animationFrameId;
+        let lastTime = performance.now();
+        let exactScrollTop = wishesContainerRef.current ? wishesContainerRef.current.scrollTop : 0;
+
+        const step = (now) => {
+          const container = wishesContainerRef.current;
+          if (container) {
+            // ซิงค์ตำแหน่งหากผู้ใช้เพิ่งเลื่อนเองก่อนหน้า
+            if (Math.abs(container.scrollTop - exactScrollTop) > 2) {
+              exactScrollTop = container.scrollTop;
+            }
+            const maxScroll = container.scrollHeight - container.clientHeight;
+            if (maxScroll > 4) {
+              const dt = Math.min(now - lastTime, 100);
+              // ความเร็วไหลขึ้นช้าๆ ~22px ต่อวินาที เพื่อให้อ่านทันอย่างสบายตา
+              exactScrollTop += (22 * dt) / 1000;
+              if (exactScrollTop >= maxScroll) {
+                exactScrollTop = 0;
+              }
+              container.scrollTop = exactScrollTop;
+            }
+          }
+          lastTime = now;
+          animationFrameId = requestAnimationFrame(step);
+        };
+
+        animationFrameId = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(animationFrameId);
+      }, [guestWishes, isWishScrollPaused]);
 
       // ฟังก์ชันเริ่มต้นเล่นเพลงจาก startTime ที่กำหนด (เช่น bgm1 เริ่มที่วินาทีที่ 3)
       const playAudioFromStartOffset = () => {
@@ -435,7 +499,9 @@
           // แสดงคำอวยพรที่เพิ่งส่งขึ้นบอร์ดทันที และดึงข้อมูลล่าสุดจากชีตตามหลัง
           if (trimmedWish) {
             setGuestWishes(prev => [{ name: trimmedName, wish: trimmedWish }, ...prev]);
-            setActiveWishIdx(0);
+            if (wishesContainerRef.current) {
+              wishesContainerRef.current.scrollTop = 0;
+            }
           }
           setIsSubmitted(true);
           showToast('บันทึกคำตอบรับและคำอวยพรเรียบร้อยแล้ว ขอบพระคุณครับ');
@@ -975,21 +1041,18 @@
                 )}
               </section>
 
-              {/* BLOCK 7.5: บอร์ดคำอวยพรจากแขก (ดึงจากชีต PM-DB และย่อชื่อผู้ส่งให้แสดงเฉพาะไม่กี่ตัวอักษรแรก) */}
+              {/* BLOCK 7.5: บอร์ดคำอวยพรจากแขก (กล่องขนาดคงที่สูงขึ้น + ค่อยๆ ไหลขึ้นช้าๆ + เลื่อนอ่านเร็วๆ ได้เอง) */}
               <section className="w-full bg-white/80 border border-olive-gold/35 rounded-2xl p-6 shadow-sm mb-10 text-center">
                 <div className="flex items-center justify-between mb-3">
                   <div className="text-left">
                     <h4 className="font-serif text-sm tracking-[0.18em] text-olive-gold uppercase">
                       Blessings &amp; Wishes
                     </h4>
-                    <p className="text-[11px] text-gray-400">คำอวยพรจากแขกผู้มีเกียรติ</p>
+                    <p className="text-[11px] text-gray-400">
+                      คำอวยพรจากแขกผู้มีเกียรติ {guestWishes.length > 0 ? `(${guestWishes.length} ข้อความ)` : ''}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    {guestWishes.length > 0 && (
-                      <span className="text-[11px] text-gray-400">
-                        {activeWishIdx + 1} / {guestWishes.length}
-                      </span>
-                    )}
                     <button
                       type="button"
                       onClick={fetchLiveGuestBoard}
@@ -1001,41 +1064,44 @@
                   </div>
                 </div>
 
-                {/* กล่องแสดงคำอวยพรจากแขก */}
+                {/* กล่องแสดงคำอวยพรขนาดคงที่ (สูง 340px) เลื่อนขึ้นอัตโนมัติช้าๆ และไถเลื่อนเร็วๆ ได้เอง */}
                 <div className="text-left">
                   {guestWishes.length > 0 ? (
-                    <div className="bg-paper-cream/85 border border-olive-gold/25 rounded-xl p-4 min-h-[116px] flex flex-col justify-between fade-in-up">
-                      <p className="text-xs text-charcoal-ink leading-relaxed whitespace-pre-line">
-                        “{guestWishes[activeWishIdx].wish}”
-                      </p>
-                      <div className="mt-3 pt-2 border-t border-olive-gold/15 flex items-center justify-between text-[11px]">
-                        <span className="font-medium text-olive-gold">
-                          จาก {formatShortSender(guestWishes[activeWishIdx].name)}
-                        </span>
-                        {guestWishes.length > 1 && (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setActiveWishIdx((prev) => (prev - 1 + guestWishes.length) % guestWishes.length)}
-                              aria-label="Previous wish"
-                              className="px-2.5 py-0.5 rounded bg-white border border-olive-gold/25 text-olive-gold hover:bg-olive-gold/10 cursor-pointer"
-                            >
-                              ‹
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setActiveWishIdx((prev) => (prev + 1) % guestWishes.length)}
-                              aria-label="Next wish"
-                              className="px-2.5 py-0.5 rounded bg-white border border-olive-gold/25 text-olive-gold hover:bg-olive-gold/10 cursor-pointer"
-                            >
-                              ›
-                            </button>
+                    <div className="relative">
+                      <div
+                        ref={wishesContainerRef}
+                        onMouseEnter={() => setIsWishScrollPaused(true)}
+                        onMouseLeave={() => setIsWishScrollPaused(false)}
+                        onTouchStart={pauseAutoScrollTemporarily}
+                        onTouchMove={pauseAutoScrollTemporarily}
+                        onWheel={pauseAutoScrollTemporarily}
+                        className="wishes-scroll h-[340px] overflow-y-auto pr-1.5 space-y-3 rounded-xl"
+                      >
+                        {guestWishes.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="bg-paper-cream/90 border border-olive-gold/25 rounded-xl p-4 shadow-2xs transition-colors hover:border-olive-gold/50"
+                          >
+                            <p className="text-xs text-charcoal-ink leading-relaxed whitespace-pre-line">
+                              “{item.wish}”
+                            </p>
+                            <div className="mt-2.5 pt-2 border-t border-olive-gold/15 flex items-center justify-between text-[11px]">
+                              <span className="font-medium text-olive-gold">
+                                จาก {formatShortSender(item.name)}
+                              </span>
+                              <span className="text-[10px] text-gray-400">
+                                #{guestWishes.length - idx}
+                              </span>
+                            </div>
                           </div>
-                        )}
+                        ))}
                       </div>
+                      <p className="text-[10px] text-center text-gray-400 mt-2">
+                        เลื่อนขึ้นอัตโนมัติช้าๆ • สามารถปัดขึ้น-ลงเพื่อเลื่อนอ่านได้ทันที
+                      </p>
                     </div>
                   ) : (
-                    <div className="bg-paper-cream/60 border border-dashed border-olive-gold/30 rounded-xl p-5 text-center text-xs text-gray-400">
+                    <div className="h-[160px] flex items-center justify-center bg-paper-cream/60 border border-dashed border-olive-gold/30 rounded-xl p-5 text-center text-xs text-gray-400">
                       {boardError
                         ? 'กำลังรอเชื่อมต่อข้อมูลคำอวยพร (ตรวจสอบการ Deploy เวอร์ชันใหม่ของ Apps Script)'
                         : 'ร่วมเขียนคำอวยพรแรกเป็นกำลังใจให้ สิริญญา และ ปิยะณัฐ ได้ในฟอร์มด้านบนเลยครับ/ค่ะ'}
